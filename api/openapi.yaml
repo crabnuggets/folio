@@ -7339,7 +7339,7 @@
           "name",
           "amount_minor"
         ],
-        "description": "A named positive amount explaining part of one monthly outgoing item. No nesting. The sum cannot exceed the parent monthly amount."
+        "description": "A named nonzero amount explaining part of one monthly outgoing item. A negative amount is a credit, such as a refund or cashback. No nesting. The net sum cannot exceed the parent monthly amount."
       },
       "MonthlyItemUpdate": {
         "type": "object",
@@ -7456,7 +7456,7 @@
           },
           "unexplained_minor": {
             "$ref": "#/components/schemas/Money",
-            "description": "Remaining amount, present only when explanations exist and their sum is less than the parent amount."
+            "description": "Remaining amount, present only when explanations exist and their net sum is less than the parent amount."
           }
         },
         "required": [

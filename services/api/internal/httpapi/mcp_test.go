@@ -241,7 +241,7 @@ func TestMCPAuthenticatedStreamableToolsAndUIAcceptance(t *testing.T) {
 			}
 		}
 	}
-	amended := call("propose_monthly_item_amendment", map[string]any{"month": "2026-11", "item_id": itemID, "amount_minor": "1250", "note": "Adds the cafe charge", "evidence": "Synthetic source", "source_id": "test:mcp", "external_id": "one-detail", "sheet_version": sheet["version"], "explanations": []map[string]any{{"name": "Grocer", "amount_minor": "1000"}, {"name": "Cafe", "amount_minor": "250"}}})
+	amended := call("propose_monthly_item_amendment", map[string]any{"month": "2026-11", "item_id": itemID, "amount_minor": "1250", "note": "Adds the cafe charge and its refund", "evidence": "Synthetic source", "source_id": "test:mcp", "external_id": "one-detail", "sheet_version": sheet["version"], "explanations": []map[string]any{{"name": "Grocer", "amount_minor": "1000"}, {"name": "Cafe", "amount_minor": "300"}, {"name": "Cafe refund", "amount_minor": "-50"}}})
 	amendment := amended["draft"].(map[string]any)
 	if base := amendment["amendment"].(map[string]any); amended["outcome"] != "created" || base["item_id"] != itemID || base["base_amount_minor"] != "1250" || amendment["name"] != "MCP card" {
 		t.Fatalf("amendment not staged: %v", amended)
@@ -256,8 +256,8 @@ func TestMCPAuthenticatedStreamableToolsAndUIAcceptance(t *testing.T) {
 	}
 	state, _ = db.Read(ctx, ownerID)
 	entered, _ = state.GetMonthlySheet("2026-11")
-	if entered.MoneyOutMinor != 1250 || state.MonthlySheet.Rows["2026-11"][itemID].Explanations[1].Name != "Cafe" {
-		t.Fatal("amendment did not add the explanation")
+	if entered.MoneyOutMinor != 1250 || state.MonthlySheet.Rows["2026-11"][itemID].Explanations[1].Name != "Cafe" || state.MonthlySheet.Rows["2026-11"][itemID].Explanations[2].AmountMinor != -50 {
+		t.Fatal("amendment did not add the explanations and credit")
 	}
 	// A monthly recurring item: added blank, visible in unopened months, then changed.
 	const recurringSection = "00000000-0000-4000-8000-000000000003"

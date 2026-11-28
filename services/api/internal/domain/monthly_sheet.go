@@ -56,23 +56,27 @@ func monthlyUnexplained(amount *Money, explanations []MonthlyExplanation) (*Mone
 	if amount == nil {
 		return nil, Invalid("Enter the parent amount before adding explanations")
 	}
-	remaining := *amount
+	// Negative explanations are credits, such as refunds or cashback, so only the
+	// net total is limited by the parent amount, whatever order the lines are in.
+	var remaining summarySum
+	remaining.add(*amount)
 	for _, explanation := range explanations {
 		if monthlyName(explanation.Name) == "" || len(explanation.Name) > 120 {
 			return nil, Invalid("Explanation name must contain 1 to 120 bytes")
 		}
-		if explanation.AmountMinor <= 0 {
-			return nil, Invalid("Explanation amounts must be positive")
+		if explanation.AmountMinor == 0 {
+			return nil, Invalid("Explanation amounts cannot be zero")
 		}
-		if explanation.AmountMinor > remaining {
-			return nil, Invalid("Explanations cannot exceed the parent amount. Reduce or remove explanations first.")
-		}
-		remaining -= explanation.AmountMinor
+		remaining.sub(explanation.AmountMinor)
 	}
-	if remaining == 0 {
-		return nil, nil
+	if remaining.n.Sign() < 0 {
+		return nil, Invalid("Explanations cannot exceed the parent amount. Reduce or remove explanations first.")
 	}
-	return &remaining, nil
+	value, err := remaining.value()
+	if err != nil || value == 0 {
+		return nil, err
+	}
+	return &value, nil
 }
 
 // setMonthlyPreference retains effective periods so past months and future edits

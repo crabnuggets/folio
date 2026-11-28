@@ -35,10 +35,10 @@ export function moneyInput(value: string | null | undefined, exponent: number): 
   return `${negative ? '-' : ''}${exponent ? `${digits.slice(0, -exponent)}.${digits.slice(-exponent)}` : digits}`;
 }
 
-/** Display grouping for a canonical decimal input value; editing stays ungrouped. */
+/** Display grouping for a canonical decimal input value, with a true minus sign; editing stays ungrouped. */
 export function groupAmount(value: string): string {
   const match = /^(-?)(\d+)(\.\d+)?$/.exec(value);
-  return match ? `${match[1]}${new Intl.NumberFormat('en-SG').format(BigInt(match[2]))}${match[3] ?? ''}` : value;
+  return match ? `${match[1] && '−'}${new Intl.NumberFormat('en-SG').format(BigInt(match[2]))}${match[3] ?? ''}` : value;
 }
 
 export const monthNames = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('en', { month: 'long' }).format(new Date(2020, i, 1)));

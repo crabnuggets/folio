@@ -88,6 +88,15 @@ it('shows a proposal breakdown and can drop it when saving edits', async () => {
   expect(JSON.parse(String(writes[0].body))).toMatchObject({ amount_minor: '500', explanations: [] });
 });
 
+it('shows credits as negative explanations that net against the charges', async () => {
+  const current: S['MonthlyDraft'] = { ...draft, explanations: [{ name: 'Hotel', amount_minor: '2000' }, { name: 'Hotel refund', amount_minor: '-750' }] };
+  mount(async () => new Response(JSON.stringify({ items: [current], next_cursor: null })));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Sample card' }));
+  const breakdown = screen.getByLabelText('Explanations for Sample card');
+  expect(breakdown.textContent).toContain('Hotel refund−7.50');
+  expect(breakdown.textContent).not.toContain('Unexplained');
+});
+
 it('shows an amendment against the entered amount and keeps its item fixed when editing', async () => {
   let current: S['MonthlyDraft'] = { ...draft, explanations: [{ name: 'Grocer', amount_minor: '1000' }, { name: 'Cafe', amount_minor: '250' }], amendment: { item_id: '22222222-2222-4222-8222-222222222222', base_amount_minor: '1250', base_explanations: [{ name: 'Grocer', amount_minor: '1000' }] } };
   const writes: RequestInit[] = [];

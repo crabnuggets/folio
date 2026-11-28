@@ -16,6 +16,10 @@ _Avoid_: Record, transaction, account as a general name for every item.
 **Monthly amount**:
 The amount assigned to an item for a reporting month. For a credit card, this is the bill amount being accounted for that month, not the amount paid.
 
+**Explanation**:
+A named part of a money-out item's monthly amount, such as one charge on a card bill. A negative explanation is a credit, such as a refund, cashback or rebate. Explanations can add up to less than the monthly amount, but not more, and they never change totals.
+_Avoid_: Netting a credit off a charge.
+
 **Monthly remainder**:
 The monthly sheet's entered incoming amounts minus its entered outgoing amounts, including savings and investment contributions. It is not a bank balance or a measure of consumption.
 
