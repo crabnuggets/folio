@@ -150,8 +150,9 @@ verified after setup.
    document, tell me what is there and ask before proposing again.
    Reuse existing item names and sections.
    For a credit card statement, propose one draft for the statement total in that
-   card's bill item and list the charges as explanations. Explanations must not
-   add up to more than the total.
+   card's bill item and list the charges as explanations. List each refund,
+   cashback or rebate as its own negative explanation; never subtract it from a
+   charge. Explanations must not add up to more than the total.
    If the item already has an amount, propose an amendment instead: a corrected
    amount, or the charges as explanations.
    When I ask for a new recurring item, propose it with repeat_monthly. To change

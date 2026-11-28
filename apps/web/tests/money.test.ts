@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney, moneyInput, parseMoney } from '../src/lib/money';
+import { formatMoney, groupAmount, moneyInput, parseMoney } from '../src/lib/money';
 
 describe('money precision at the user/API boundary', () => {
   it.each([
@@ -24,6 +24,8 @@ describe('money precision at the user/API boundary', () => {
     expect(formatMoney('9007199254740993', 'SGD', 2)).toBe('SGD 90,071,992,547,409.93');
     expect(formatMoney('-1', 'SGD', 2)).toBe('−SGD 0.01');
     expect(formatMoney('-9223372036854775808', 'SGD', 2)).toBe('−SGD 92,233,720,368,547,758.08');
+    expect(groupAmount('-1234.50')).toBe('−1,234.50');
+    expect(groupAmount('1234.50')).toBe('1,234.50');
   });
   it('round-trips API values through edit forms without rounding', () => {
     for (const exponent of [0, 2, 3, 4]) for (const value of ['0', '-1', '9007199254740993', '9223372036854775807', '-9223372036854775808']) {

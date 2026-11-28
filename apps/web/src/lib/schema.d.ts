@@ -427,7 +427,7 @@ export interface components {
             usual_amount_minor?: components["schemas"]["Money"] | null;
             item_id?: components["schemas"]["UUID"] | null;
         };
-        /** @description A named positive amount explaining part of one monthly outgoing item. No nesting. The sum cannot exceed the parent monthly amount. */
+        /** @description A named nonzero amount explaining part of one monthly outgoing item. A negative amount is a credit, such as a refund or cashback. No nesting. The net sum cannot exceed the parent monthly amount. */
         MonthlyExplanation: {
             name: string;
             amount_minor: components["schemas"]["Money"];
@@ -453,7 +453,7 @@ export interface components {
             /** @description Month the item's current recurrence settings (repeat_monthly, usual_amount_minor and section) started. */
             recurrence_since: components["schemas"]["MonthValue"] | null;
             explanations?: components["schemas"]["MonthlyExplanation"][];
-            /** @description Remaining amount, present only when explanations exist and their sum is less than the parent amount. */
+            /** @description Remaining amount, present only when explanations exist and their net sum is less than the parent amount. */
             unexplained_minor?: components["schemas"]["Money"];
         };
         MonthlySectionDefinition: {

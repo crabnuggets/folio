@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"math"
 	"net/http"
 	"testing"
 
@@ -65,14 +66,21 @@ func TestMonthlyExplanationsValidationAndRollback(t *testing.T) {
 		{{Name: "First", AmountMinor: 60}, {Name: "Second", AmountMinor: 41}},
 		{{Name: "Overflow", AmountMinor: 9223372036854775807}, {Name: "More", AmountMinor: 1}},
 		{{Name: "Zero", AmountMinor: 0}},
-		{{Name: "Negative", AmountMinor: -1}},
+		{{Name: "Refund", AmountMinor: -10}, {Name: "Charge", AmountMinor: 111}},
+		{{Name: "Huge credit", AmountMinor: math.MinInt64}},
 		{{Name: "  ", AmountMinor: 1}},
 	} {
 		update.Explanations = entries
 		assertError(t, h.request(t, http.MethodPut, path, update, domain.NewID(), created.headers.Get("ETag")), 422, "VALIDATION_FAILED")
 	}
-	update.Explanations = []domain.MonthlyExplanation{{Name: "Fully explained", AmountMinor: 100}}
-	full := h.request(t, http.MethodPut, path, update, domain.NewID(), created.headers.Get("ETag"))
+	// Credits are negative explanations and may come before the charges they offset.
+	update.Explanations = []domain.MonthlyExplanation{{Name: "Refund", AmountMinor: -50}, {Name: "Charge", AmountMinor: 120}}
+	credited := h.request(t, http.MethodPut, path, update, domain.NewID(), created.headers.Get("ETag"))
+	if item := firstMonthlyItem(t, sheetResponse(t, credited)); item.UnexplainedMinor == nil || *item.UnexplainedMinor != 30 || item.Explanations[0].AmountMinor != -50 {
+		t.Fatalf("incorrect credit explanation: %+v", item)
+	}
+	update.Explanations = []domain.MonthlyExplanation{{Name: "Charge", AmountMinor: 150}, {Name: "Fully explained", AmountMinor: -50}}
+	full := h.request(t, http.MethodPut, path, update, domain.NewID(), credited.headers.Get("ETag"))
 	if item := firstMonthlyItem(t, sheetResponse(t, full)); item.UnexplainedMinor != nil {
 		t.Fatal("fully explained item has unexplained balance")
 	}

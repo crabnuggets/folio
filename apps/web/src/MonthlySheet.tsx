@@ -25,9 +25,10 @@ function amount(value: string, exponent: number) {
 function validateExplanations(parent: string | null, explanations: S['MonthlyExplanation'][]) {
   if (!explanations.length) return;
   if (parent == null) throw new Error('Enter the parent amount before adding explanations.');
+  // Negative explanations are credits, so only the net total is limited by the parent.
   let remaining = BigInt(parent);
   for (const explanation of explanations) {
-    if (BigInt(explanation.amount_minor) <= 0n) throw new Error('Enter a positive amount for each explanation.');
+    if (BigInt(explanation.amount_minor) === 0n) throw new Error('Enter an amount other than zero for each explanation.');
     remaining -= BigInt(explanation.amount_minor);
   }
   if (remaining < 0n) throw new Error('Explanations cannot exceed the parent amount. Reduce or remove explanations first.');
@@ -403,7 +404,7 @@ function ItemDetails({ item, sheet, api, perform, saveEdit, disabled, blockedByA
     event.preventDefault(); setError('');
     try {
       const usualMinor = repeat && usual.trim() ? amount(usual, sheet.currency_exponent) : null;
-      const entries = explanations.map(entry => ({ name: entry.name, amount_minor: amount(entry.value, sheet.currency_exponent) }));
+      const entries = explanations.map(entry => ({ name: entry.name, amount_minor: parseMoney(entry.value, sheet.currency_exponent) }));
       if (changedFields.current.has('explanations')) validateExplanations(item.amount_minor, entries);
       const edits = { name, note, repeat_monthly: repeat, usual_amount_minor: usualMinor, explanations: entries };
       saveEdit(latest => {
@@ -420,11 +421,11 @@ function ItemDetails({ item, sheet, api, perform, saveEdit, disabled, blockedByA
     {!repeat && item.repeat_monthly && <p className="quiet switch-hint">Won't appear from next month, once saved.</p>}
     {repeat && <><p className="quiet switch-hint">Appears each month. Enter the amount when you know it.</p><div className="field money-field"><label htmlFor={`${inputId}-usual`}>Usual amount</label><input id={`${inputId}-usual`} className="amount-input" inputMode="decimal" value={usual} onChange={event => { setUsual(event.target.value); changed('usual_amount_minor'); }} /><small>Optional suggestion. Existing monthly amounts stay as entered.</small></div></>}
     {sheet.sections.find(section => section.id === item.section_id)?.direction === 'out' && <fieldset className="explanation-editor"><legend>Explanations</legend>
-      <p className="explanation-limit">{item.amount_minor == null ? "Optional parts of this amount. Enter the amount first. They don't change your totals." : <>Optional parts of this amount, up to {formatMoney(item.amount_minor, sheet.currency, sheet.currency_exponent)}. They don't change your totals.</>}</p>
+      <p className="explanation-limit">{item.amount_minor == null ? "Optional parts of this amount. Enter the amount first. They don't change your totals." : <>Optional parts of this amount, up to {formatMoney(item.amount_minor, sheet.currency, sheet.currency_exponent)}. Enter a refund or cashback as a negative amount. They don't change your totals.</>}</p>
       {explanations.length > 0 && <div className="explanation-fields explanation-head" aria-hidden="true"><span>Explanation</span><span>Amount</span></div>}
       {explanations.map((entry, index) => <div className="explanation-fields" key={entry.key}>
         <div className="field"><label className="sr-only" htmlFor={`${inputId}-explanation-${entry.key}`}>Explanation {index + 1}</label><input id={`${inputId}-explanation-${entry.key}`} required maxLength={120} value={entry.name} onChange={event => { setExplanations(previous => previous.map(value => value.key === entry.key ? { ...value, name: event.target.value } : value)); changed('explanations'); setError(''); }} /></div>
-        <div className="field"><label className="sr-only" htmlFor={`${inputId}-explanation-amount-${entry.key}`}>Explanation {index + 1} amount</label><input id={`${inputId}-explanation-amount-${entry.key}`} className="amount-input" inputMode="decimal" required value={entry.value} onChange={event => { setExplanations(previous => previous.map(value => value.key === entry.key ? { ...value, value: event.target.value } : value)); changed('explanations'); setError(''); }} /></div>
+        <div className="field"><label className="sr-only" htmlFor={`${inputId}-explanation-amount-${entry.key}`}>Explanation {index + 1} amount</label><input id={`${inputId}-explanation-amount-${entry.key}`} className="amount-input" required value={entry.value} onChange={event => { setExplanations(previous => previous.map(value => value.key === entry.key ? { ...value, value: event.target.value } : value)); changed('explanations'); setError(''); }} /></div>
         <button type="button" className="icon-button" aria-label={`Remove explanation ${index + 1}`} onClick={() => {
           const remaining = explanations.filter(value => value.key !== entry.key);
           const adjacent = remaining[Math.min(index, remaining.length - 1)];
@@ -432,7 +433,7 @@ function ItemDetails({ item, sheet, api, perform, saveEdit, disabled, blockedByA
           requestAnimationFrame(() => document.getElementById(adjacent ? `${inputId}-explanation-${adjacent.key}` : `${inputId}-add-explanation`)?.focus());
         }}><Close /></button>
       </div>)}
-      <button id={`${inputId}-add-explanation`} type="button" className="accent-button" disabled={item.amount_minor == null || item.amount_minor === '0'} onClick={() => {
+      <button id={`${inputId}-add-explanation`} type="button" className="accent-button" disabled={item.amount_minor == null} onClick={() => {
         const key = nextExplanationKey.current++;
         setExplanations(previous => [...previous, { key, name: '', value: '' }]); changed('explanations');
         requestAnimationFrame(() => document.getElementById(`${inputId}-explanation-${key}`)?.focus());
