@@ -83,7 +83,7 @@ responses, stale versions, history, recurrence, export, keyboard focus and 320px
 reflow. See [e2e/README.md](e2e/README.md). Do not run concurrent browser suites
 against its one resettable store.
 
-The interface follows the system light or dark preference, uses locally bundled
-Inter and solid financial surfaces, shows visible focus, and gives touch pointers
-44px controls. Hosted auth, import/migration, restore, Android changes and durable
+The interface follows the Binder design (see docs/adr/0010-binder-web-design.md):
+the system light or dark preference, locally bundled Figtree, colour-tabbed section
+sheets, visible focus, and 44px controls. Hosted auth, import/migration, restore, Android changes and durable
 offline writes are outside this frontend change.

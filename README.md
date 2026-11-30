@@ -50,6 +50,6 @@ React's P2 implementation does not mean the hosted application is deployed. No h
 
 Start with the [implementation handoff](docs/planning/README.md). It links the product requirements, accounting rules, architecture, automation design, deployment options, and phased work plan.
 
-The [visual design guide](docs/planning/10-visual-design.md) defines the shared web and Android appearance: a bright monthly overview, ocean-teal accents, selective glass, and restrained motion.
+The web UI follows the Binder design ([ADR 0010](docs/adr/0010-binder-web-design.md)): each month is one sheet in a binder, each section a colour-tabbed sheet with its sum at the foot. The earlier [visual design guide](docs/planning/10-visual-design.md) records the original direction.
 
 Shared terminology lives in [GLOSSARY.md](GLOSSARY.md); architectural decisions live in [docs/adr](docs/adr). Repository agent instructions remain in [AGENTS.md](AGENTS.md).

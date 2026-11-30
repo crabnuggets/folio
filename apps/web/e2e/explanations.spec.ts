@@ -1,4 +1,4 @@
-import { test, expect, signIn, sectionIds, noHorizontalOverflow } from './fixtures';
+import { test, expect, selectedMonth, signIn, sectionIds, noHorizontalOverflow } from './fixtures';
 
 test('explanations stay within the parent, support partial amounts, removal and Undo', async ({ page, backend }) => {
   await backend.add('Maybank XL Cashback', '128000', sectionIds.cards);
@@ -15,7 +15,7 @@ test('explanations stay within the parent, support partial amounts, removal and 
     await row.getByRole('textbox').first().fill(name);
     await row.getByRole('textbox').last().fill(value);
   }
-  await expect(page.getByRole('button', { name: /^Month:/ })).toBeDisabled();
+  await expect(selectedMonth(page)).toBeDisabled();
   await page.getByRole('button', { name: 'Save details', exact: true }).click();
   await expect(summary).toContainText('Groceries');
   await expect(summary).toContainText('751.70');

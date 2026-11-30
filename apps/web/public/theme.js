@@ -4,7 +4,7 @@
   try { saved = localStorage.getItem('folio-theme'); } catch { /* Theme controls still work without storage. */ }
   const apply = theme => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0D1312' : '#EEF5F4';
+    document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#14121D' : '#F1F2F8';
   };
   apply(saved === 'light' || saved === 'dark' ? saved : system.matches ? 'dark' : 'light');
   system.addEventListener('change', () => {

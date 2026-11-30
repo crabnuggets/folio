@@ -1,4 +1,4 @@
-import { test, expect, bearer, sectionIds, signIn } from './fixtures';
+import { test, expect, selectedMonth, bearer, sectionIds, signIn } from './fixtures';
 
 test('changing month cannot reuse a late load from the previous month', async ({ page, backend }) => {
   await page.clock.setFixedTime(new Date('2026-11-01T04:00:00Z'));
@@ -23,10 +23,9 @@ test('changing month cannot reuse a late load from the previous month', async ({
     await page.getByLabel('Access token', { exact: false }).fill(bearer);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Income', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Month:/ })).toBeEnabled();
+    await expect(selectedMonth(page)).toBeEnabled();
     changingMonth = true;
-    await page.getByRole('button', { name: /^Month:/ }).click();
-    await page.getByRole('button', { name: 'October', exact: true }).click();
+    await page.getByRole('button', { name: 'October 2026', exact: true }).click();
     await current;
     if (releasePrevious) {
       const previousLoaded = page.waitForResponse(response => response.url().endsWith('/monthly-sheets/2026-11/open'));
@@ -35,7 +34,7 @@ test('changing month cannot reuse a late load from the previous month', async ({
     }
     releaseCurrent();
     await expect(page.getByLabel('Amount for Salary', { exact: true })).toHaveValue('100.00');
-    await expect(page.getByRole('button', { name: /^Month:/ })).toHaveText('October 2026');
+    await expect(selectedMonth(page)).toHaveAccessibleName('October 2026');
   } finally { releasePrevious?.(); releaseCurrent(); }
 });
 
@@ -45,7 +44,7 @@ test('closing details preserves focus moved to another amount before the next fr
   await backend.add('Refund', '2000', sectionIds.otherIn);
   await signIn(page);
   await page.getByRole('button', { name: 'Salary', exact: true }).click();
-  await expect(page.getByLabel('Notes', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Note', { exact: true })).toBeVisible();
   const nextId = await page.getByLabel('Amount for Refund', { exact: true }).getAttribute('id');
   const focused = await page.evaluate(async target => {
     const cancel = Array.from(document.querySelectorAll<HTMLButtonElement>('.item-details button')).find(button => button.textContent === 'Cancel')!;

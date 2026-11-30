@@ -15,6 +15,7 @@ function transport() { return vi.fn<typeof fetch>(async (input, init) => {
   if (url.endsWith('/open')) return new Response(JSON.stringify(emptySheet)); if (url.includes('monthly-item-suggestions')) return new Response('{"items":[]}');
   if (init?.method !== 'GET') throw new TypeError('Synthetic connection loss'); return new Response(JSON.stringify(emptySheet));
 }); }
+const selectedMonth = () => screen.getByRole('group', { name: 'Month' }).querySelector<HTMLButtonElement>('[aria-pressed="true"]');
 async function signIn() { fireEvent.change(await screen.findByLabelText('Access token', { exact: false }), { target: { value: 'synthetic-test-only-bearer' } }); fireEvent.click(screen.getByRole('button', { name: 'Sign in' })); await screen.findByRole('heading', { name: 'Monthly remainder' }); }
 it('keeps month controls disabled until the latest load finishes', async () => {
   let settingsReads = 0;
@@ -42,22 +43,22 @@ it('keeps month controls disabled until the latest load finishes', async () => {
   render(<StrictMode><QueryClientProvider client={new QueryClient()}><MonthlySheet api={api} signedIn onDirty={() => {}} onLogout={() => {}} /></QueryClientProvider></StrictMode>);
   await waitFor(() => expect(settingsReads).toBe(2));
   await act(async () => {}); // Settle the earlier response while the latest stays blocked.
-  const next = screen.getByRole('button', { name: 'Next month' });
+  const next = screen.getByRole('button', { name: 'Next year' });
   expect(next).toHaveProperty('disabled', true);
   await act(async () => { releaseOld(); });
   await screen.findByRole('heading', { name: 'Monthly remainder' });
-  const index = Number(opened[0].slice(0, 4)) * 12 + Number(opened[0].slice(5));
-  const nextMonth = `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, '0')}`;
+  const nextMonth = `${Number(opened[0].slice(0, 4)) + 1}${opened[0].slice(4)}`;
   fireEvent.click(next);
   await waitFor(() => expect(settingsReads).toBe(3));
-  expect(screen.getByRole('button', { name: 'Next month' })).toHaveProperty('disabled', true);
+  expect(screen.getByRole('button', { name: 'Next year' })).toHaveProperty('disabled', true);
+  expect(screen.getByRole('button', { name: 'Previous year' })).toHaveProperty('disabled', true);
   await act(async () => { releaseNew(); });
   expect(opened).toContain(nextMonth);
 });
 it('preserves add values and blocks month change after an uncertain write', async () => {
   vi.stubGlobal('fetch', transport()); mount(); await signIn(); fireEvent.click(screen.getByRole('button', { name: 'Add item to Income' }));
   fireEvent.change(screen.getByRole('combobox', { name: 'Name' }), { target: { value: 'Salary' } }); fireEvent.change(screen.getByLabelText('Amount', { exact: true }), { target: { value: '6400' } }); fireEvent.click(screen.getByRole('button', { name: 'Save item' }));
-  await screen.findByRole('button', { name: 'Try again' }); expect(screen.getByLabelText('Amount', { exact: true })).toHaveProperty('value', '6400'); expect(screen.getByRole('button', { name: /^Month:/ })).toHaveProperty('disabled', true); expect(screen.getByRole('button', { name: 'Next month' })).toHaveProperty('disabled', true); fireEvent.click(screen.getByRole('button', { name: 'Menu' })); expect(screen.getByRole('button', { name: 'Sign out' })).toHaveProperty('disabled', true); expect(screen.queryByRole('navigation')).toBeNull();
+  await screen.findByRole('button', { name: 'Try again' }); expect(screen.getByLabelText('Amount', { exact: true })).toHaveProperty('value', '6400'); expect(selectedMonth()).toHaveProperty('disabled', true); expect(screen.getByRole('button', { name: 'Next year' })).toHaveProperty('disabled', true); fireEvent.click(screen.getByRole('button', { name: 'Menu' })); expect(screen.getByRole('button', { name: 'Sign out' })).toHaveProperty('disabled', true); expect(screen.queryByRole('navigation')).toBeNull();
 });
 it('clears private state on sign out and never persists the bearer', async () => {
   const storage = vi.spyOn(Storage.prototype, 'setItem'); vi.stubGlobal('fetch', transport()); mount(); await signIn();
@@ -87,7 +88,7 @@ it('ignores a delayed StrictMode startup load after changing the reporting month
   render(<StrictMode><QueryClientProvider client={new QueryClient()}><MonthlySheet api={api} signedIn onDirty={() => {}} onLogout={() => {}} /></QueryClientProvider></StrictMode>);
   try {
     await screen.findByRole('heading', { name: 'Monthly remainder' }); changingMonth = true;
-    fireEvent.click(screen.getByRole('button', { name: /^Month:/ })); fireEvent.click(screen.getByRole('button', { name: 'October' }));
+    fireEvent.click(screen.getByRole('button', { name: 'October 2026' }));
     await current;
     await act(async () => { releasePrevious(); });
     await act(async () => { releaseCurrent(); });
