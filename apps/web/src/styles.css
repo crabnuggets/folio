@@ -77,7 +77,7 @@ button.text-button.danger { color: var(--danger); }
 input, select, textarea { display: block; width: 100%; min-width: 0; min-height: var(--control); padding: 0 14px; border: 2px solid transparent; border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 1rem; font-weight: 600; transition: border-color .12s, background-color .12s; }
 textarea { padding-block: 10px; line-height: 1.4; resize: vertical; field-sizing: content; }
 input::placeholder, textarea::placeholder { color: var(--ink-muted); opacity: 1; font-weight: 500; }
-input:focus, select:focus, textarea:focus { outline: 2px solid transparent; border-color: var(--ink); background: var(--sheet); }
+input:focus, select:focus, textarea:focus { outline: 2px solid transparent; border-color: var(--ink); background-color: var(--sheet); }
 input[aria-invalid=true] { border-color: var(--danger); }
 input:disabled, select:disabled, textarea:disabled { opacity: .6; }
 :root[data-theme=dark] select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23B7B1CE' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
