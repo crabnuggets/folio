@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from 'react';
+import { Moon, Sun } from './icons';
+
+export const themeColors = { light: '#F1F2F8', dark: '#14121D' } as const;
 
 function subscribe(onChange: () => void) {
   const observer = new MutationObserver(onChange);
@@ -6,16 +9,15 @@ function subscribe(onChange: () => void) {
   return () => observer.disconnect();
 }
 
-export function ThemeToggle({ showLabel = false }: { showLabel?: boolean }) {
+export function ThemeToggle({ showLabel = false, onChoose }: { showLabel?: boolean; onChoose?: () => void }) {
   const dark = useSyncExternalStore(subscribe, () => document.documentElement.dataset.theme === 'dark');
   const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
-  return <button className={showLabel ? undefined : 'icon-button'} aria-label={label} title={label} onClick={() => {
+  return <button type="button" className={showLabel ? 'menu-item' : 'icon-button quiet'} aria-label={showLabel ? undefined : label} title={showLabel ? undefined : label} onClick={() => {
     const theme = dark ? 'light' : 'dark';
     document.documentElement.dataset.theme = theme;
     const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (color) color.content = dark ? '#EEF5F4' : '#0D1312';
+    if (color) color.content = themeColors[theme];
     try { localStorage.setItem('folio-theme', theme); } catch { /* Keep the choice for this page when storage is unavailable. */ }
-  }}>{showLabel ? label : <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    {dark ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5" /></> : <path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z" />}
-  </svg>}</button>;
+    onChoose?.();
+  }}>{dark ? <Sun /> : <Moon />}{showLabel && label}</button>;
 }

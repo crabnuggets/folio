@@ -2,6 +2,8 @@
 
 Recorded 2026-10-28. Applies to the React web frontend and native Kotlin/Jetpack Compose Android application. This guide documents the design; it does not indicate that either client is implemented.
 
+> Superseded for the web by [ADR 0010](../adr/0010-binder-web-design.md): the web UI now follows the Binder design (Figtree, colour-tabbed section sheets, month tabs). Read the colours, type and components below as history.
+
 ## Direction and decision status
 
 The user confirmed a bright, clean, minimal interface with Apple-inspired restraint and polish. Revolut is an inspiration for typography, prominent financial figures, rounded cards, navigation, charts, and considered use of colour. Translate these qualities into Folio's own visual language; no particular reference screen or app version has been selected for reproduction.

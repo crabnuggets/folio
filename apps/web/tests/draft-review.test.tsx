@@ -59,7 +59,7 @@ it('retries a lost rejection response with the identical command and keeps accep
   fireEvent.click(await screen.findByRole('button', { name: 'Review Sample card' }));
   fireEvent.click(screen.getByRole('button', { name: 'Reject proposal' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-  await screen.findByText('No pending proposals for this month.');
+  await screen.findByText('No proposals waiting');
   expect(attempts).toHaveLength(2);
   expect(attempts[1].headers).toEqual(attempts[0].headers);
   expect(attempts[1].body).toBe(attempts[0].body);
@@ -156,7 +156,8 @@ it('compares a recurring item change with the current settings and only offers a
   expect(screen.getByRole('dialog').textContent).toContain('Earlier months and entered amounts stay as they are');
   expect(screen.getByText('Note: Proposed bill')).toBeTruthy();
   expect(screen.queryByText('Edit before accepting')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Accept proposal' }));
+  expect(screen.queryByRole('button', { name: 'Accept proposal' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Accept change' }));
   await waitFor(() => expect(accept).toHaveBeenCalledOnce());
   expect(accept.mock.calls[0][0]).toMatchObject({ recurrence_change: { base_usual_amount_minor: '1598' } });
 });

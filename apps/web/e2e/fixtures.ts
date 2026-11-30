@@ -34,20 +34,35 @@ export async function signIn(page: Page) {
   await selectMonth(page, month);
   await expect(page.getByRole('button', { name: 'Add item to Income', exact: true })).toBeEnabled();
 }
-export async function selectMonth(page: Page, selectedMonth: string) {
-  const picker = page.getByRole('button', { name: /^Month:/ });
-  await expect(picker).toBeEnabled();
-  const monthName = new Intl.DateTimeFormat('en', { month: 'long' }).format(new Date(2020, Number(selectedMonth.slice(5)) - 1, 1));
-  if ((await picker.textContent())?.trim() === `${monthName} ${selectedMonth.slice(0, 4)}`) return;
-  const opened = page.waitForRequest(request => request.url().endsWith(`/monthly-sheets/${selectedMonth}/open`));
-  await picker.click();
-  const target = Number(selectedMonth.slice(0, 4));
-  for (let year = Number(await page.locator('.year-stepper span').textContent()); year !== target; year += year < target ? 1 : -1) {
-    await page.getByRole('button', { name: year < target ? 'Next year' : 'Previous year', exact: true }).click();
+/** The selected month tab. It is disabled, like every month control, while changes are unsaved. */
+export const selectedMonth = (page: Page) => page.getByRole('group', { name: 'Month', exact: true }).getByRole('button', { pressed: true });
+const monthIndex = (label: string) => Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('en', { month: 'long' }).format(new Date(2020, i, 1))).indexOf(label.split(' ')[0]);
+export async function selectMonth(page: Page, selectedMonthValue: string) {
+  const monthName = new Intl.DateTimeFormat('en', { month: 'long' }).format(new Date(2020, Number(selectedMonthValue.slice(5)) - 1, 1));
+  const target = Number(selectedMonthValue.slice(0, 4));
+  const label = `${monthName} ${target}`;
+  const group = page.getByRole('group', { name: 'Month', exact: true });
+  for (let step = 0; step < 40; step++) {
+    await expect(selectedMonth(page)).toBeEnabled();
+    const current = (await selectedMonth(page).getAttribute('aria-label'))!;
+    if (current === label) return;
+    const year = Number(current.slice(-4));
+    const tab = group.getByRole('button', { name: label, exact: true });
+    if (await tab.count()) {
+      const opened = page.waitForRequest(request => request.url().endsWith(`/monthly-sheets/${selectedMonthValue}/open`));
+      await tab.click(); await (await opened).response();
+    } else if (year !== target) {
+      // The year stepper keeps the month and loads it in the next or previous year.
+      await page.getByRole('button', { name: year < target ? 'Next year' : 'Previous year', exact: true }).click();
+    } else {
+      // A phone shows five months; walk towards the target from the nearest edge.
+      const tabs = group.getByRole('button', { name: / \d{4}$/ });
+      const later = year * 12 + monthIndex(current) < target * 12 + monthIndex(label);
+      await (later ? tabs.last() : tabs.first()).click();
+    }
   }
-  await page.getByRole('button', { name: monthName, exact: true }).click();
-  await (await opened).response();
-  await expect(picker).toBeEnabled();
+  await expect(selectedMonth(page)).toHaveAccessibleName(label);
+  await expect(selectedMonth(page)).toBeEnabled();
 }
 export async function openMenu(page: Page) {
   await page.getByRole('banner').getByRole('button', { name: 'Menu', exact: true }).click();
@@ -59,7 +74,7 @@ export async function addItem(page: Page, section: string, name: string, amount:
   await form.getByRole('combobox', { name: 'Name', exact: true }).fill(name);
   await form.getByLabel(section === 'Credit cards' ? 'Bill amount' : 'Amount', { exact: true }).fill(amount);
   if (repeat) await form.getByRole('switch', { name: 'Repeat monthly' }).check();
-  if (usual) await form.getByLabel('Make this the usual amount').check();
+  if (usual) await form.getByLabel('Suggest this amount each month').check();
   await form.getByRole('button', { name: 'Save item', exact: true }).click();
   await expect(form).toHaveCount(0);
 }

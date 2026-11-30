@@ -5,6 +5,7 @@ import { ApiClient, errorMessage } from './lib/api';
 import { tokenExpiry } from './lib/session';
 import { authStorageKey, loadBrowserAuth, signInWithGoogle, type BrowserAuth } from './lib/googleAuth';
 import { Brand } from './components/Brand';
+import { SignInFrame } from './components/SignInFrame';
 import { ThemeToggle } from './components/ThemeToggle';
 import { Form, text } from './components/Form';
 import { MonthlySheet } from './MonthlySheet';
@@ -25,7 +26,7 @@ function GoogleCallback() {
       window.close();
     }
   }, []);
-  return <main className="login-page"><div className="login-card"><Brand /><p className="login-lede">Return to your Folio tab to finish signing in.</p></div></main>;
+  return <SignInFrame><Brand /><p className="login-lede">Return to your Folio tab to finish signing in.</p></SignInFrame>;
 }
 
 function SignedInApp() {
@@ -115,16 +116,16 @@ function SignedInApp() {
       }
     };
   return <>
-    {!signedIn && <main className="login-page"><div className="login-card">
+    {!signedIn && <SignInFrame>
       <div className="login-heading"><Brand /><ThemeToggle /></div>
       <h1>One sheet for each month.</h1>
       <p className="login-lede">Enter what comes in and what goes out. See what remains.</p>
       {message && <p className="notice" role="status">{message}</p>}
-      {client && <button className="google-sign-in" disabled={busy} onClick={() => {
+      {client && <button type="button" className="primary google-sign-in" disabled={busy} onClick={() => {
         acceptSessions.current = true; client.startAutoRefresh();
         setBusy(true); setMessage('');
         void signInWithGoogle(client).catch(error => setMessage(errorMessage(error))).finally(() => setBusy(false));
-      }}><GoogleMark />{busy ? 'Signing in...' : 'Sign in with Google'}</button>}
+      }}><GoogleMark />{busy ? 'Signing in…' : 'Sign in with Google'}</button>}
       {config?.development_key === true && <div className="dev-sign-in">
         <Form submit="Sign in" fields={[{ name: 'token', label: 'Access token', type: 'password', required: true }]} onSubmit={async values => {
           const token = text(values, 'token');
@@ -137,9 +138,9 @@ function SignedInApp() {
         }} />
         <p className="fine-print">Development sign-in. Your access token stays in this tab's memory and is never saved.</p>
       </div>}
-      {!config && !message && <p role="status">Loading sign-in...</p>}
-      {config && !client && !config.development_key && <p role="status">Sign-in is not configured. Contact the application owner.</p>}
-    </div></main>}
+      {!config && !message && <p className="login-status" role="status">Loading sign-in…</p>}
+      {config && !client && !config.development_key && <p className="login-status" role="status">Sign-in is not configured. Contact the application owner.</p>}
+    </SignInFrame>}
     {started && <div hidden={!signedIn}>{window.location.pathname === '/oauth/consent' && client
       // Mount consent only once signed in: it loads the request with this tab's session.
       ? signedIn && <OAuthConsent client={client} clientID={config?.mcp_client_id} onLogout={logout} />
@@ -148,7 +149,7 @@ function SignedInApp() {
 }
 
 function GoogleMark() {
-  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48">
+  return <svg className="google-mark" aria-hidden="true" width="20" height="20" viewBox="0 0 48 48">
     <path fill="#4285F4" d="M43.6 24.5c0-1.5-.1-2.9-.4-4.3H24v8.1h11a9.4 9.4 0 0 1-4.1 6.2v5.2h6.7c3.9-3.6 6-8.8 6-15.2Z" />
     <path fill="#34A853" d="M24 44c5.4 0 9.9-1.8 13.2-4.8l-6.7-5.2c-1.8 1.2-4.1 1.9-6.5 1.9-5.2 0-9.6-3.5-11.2-8.2H5.9v5.4A20 20 0 0 0 24 44Z" />
     <path fill="#FBBC05" d="M12.8 27.7a12 12 0 0 1 0-7.4v-5.4H5.9a20 20 0 0 0 0 18.2l6.9-5.4Z" />

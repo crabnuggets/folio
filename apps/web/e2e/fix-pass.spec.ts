@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, bearer, month, sectionIds, signIn, selectMonth } from './fixtures';
+import { test, expect, selectedMonth, bearer, month, sectionIds, signIn, selectMonth } from './fixtures';
 
 for (const keyboard of [false, true]) test(`discard amount without a mutation using ${keyboard ? 'keyboard' : 'pointer'}`, async ({ page, backend }) => {
   await backend.add('Salary', '10000'); await signIn(page);
@@ -9,10 +9,10 @@ for (const keyboard of [false, true]) test(`discard amount without a mutation us
   await field.fill('123');
   const discard = page.getByRole('button', { name: 'Discard edit', exact: true });
   if (keyboard) { await field.press('Escape'); await expect(discard).toBeFocused(); await page.keyboard.press('Enter'); } else await discard.click();
-  await expect(field).toHaveValue('100.00'); await expect(page.getByRole('button', { name: /^Month:/ })).toBeEnabled();
+  await expect(field).toHaveValue('100.00'); await expect(selectedMonth(page)).toBeEnabled();
   expect(writes).toEqual([]);
   await field.fill('124'); await page.getByRole('heading', { name: 'Monthly remainder' }).click();
-  await expect(page.getByRole('button', { name: /^Month:/ })).toBeEnabled();
+  await expect(selectedMonth(page)).toBeEnabled();
   expect((await backend.get<'MonthlySheet'>(`/monthly-sheets/${month}`)).money_in_minor).toBe('12400');
 });
 
@@ -25,12 +25,12 @@ test('amount Enter traverses both ways, Tab keeps page order, and Escape returns
   await expect(first).toBeEnabled(); await last.fill('21'); await last.press('Shift+Enter'); await expect(first).toBeFocused();
   await expect(last).toBeEnabled(); await first.press('Escape'); await expect(page.getByRole('button', { name: 'Salary', exact: true })).toBeFocused();
   await page.keyboard.press('Enter'); await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
-  await page.keyboard.press('Tab'); await expect(page.getByLabel('Notes', { exact: true })).toBeFocused();
+  await page.keyboard.press('Tab'); await expect(page.getByLabel('Note', { exact: true })).toBeFocused();
   await page.keyboard.type('Keyboard note'); await page.keyboard.press('Tab'); await expect(page.getByRole('switch', { name: 'Repeat monthly' })).toBeFocused();
   await page.keyboard.press('Tab'); await expect(page.getByRole('button', { name: 'Save details', exact: true })).toBeFocused();
   await page.keyboard.press('Tab'); await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await last.focus(); await last.press('Escape'); await page.keyboard.press('Enter'); await expect(page.getByLabel('Notes', { exact: true })).toBeVisible();
+  await last.focus(); await last.press('Escape'); await page.keyboard.press('Enter'); await expect(page.getByLabel('Note', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await last.focus(); await last.press('Tab'); await expect(page.getByRole('button', { name: 'Add item to Other money in', exact: true })).toBeFocused();
   expect((await backend.get<'MonthlySheet'>(`/monthly-sheets/${month}`)).money_in_minor).toBe('12200');
@@ -85,7 +85,7 @@ for (const changed of ['removed', 'relocated'] as const) test(`compare retains $
   await salaryRow.getByLabel('Name', { exact: true }).fill('Salary renamed');
   await page.getByRole('button', { name: 'Other', exact: true }).click();
   const otherRow = page.locator('.sheet-row').filter({ has: page.getByLabel('Amount for Other', { exact: true }) });
-  await otherRow.getByLabel('Notes', { exact: true }).fill('Other unsaved draft');
+  await otherRow.getByLabel('Note', { exact: true }).fill('Other unsaved draft');
   let latest = await backend.get<'MonthlySheet'>(`/monthly-sheets/${month}`);
   for (const name of ['Salary', 'Refund']) {
     const item = latest.sections.flatMap(section => section.items).find(item => item.name === name)!; const { id, recurrence_since: _since, ...input } = item;
@@ -96,26 +96,26 @@ for (const changed of ['removed', 'relocated'] as const) test(`compare retains $
   const refund = page.getByLabel('Amount for Refund', { exact: true }); await refund.fill('22'); await refund.press('Tab');
   await page.getByRole('button', { name: 'Compare latest' }).click(); await expect(page.getByText('Latest saved values loaded.', { exact: false })).toBeVisible();
   await expect(salaryRow.getByLabel('Name', { exact: true })).toHaveValue('Salary renamed'); await expect(refund).toHaveValue('22');
-  await expect(otherRow.getByLabel('Notes', { exact: true })).toHaveValue('Other unsaved draft');
+  await expect(otherRow.getByLabel('Note', { exact: true })).toHaveValue('Other unsaved draft');
   await salaryRow.getByRole('button', { name: changed === 'removed' ? 'Restore and reapply details' : 'Save details', exact: true }).click();
   const refundRow = page.locator('.sheet-row').filter({ has: refund }); await refundRow.getByRole('button', { name: 'Discard edit', exact: true }).click();
-  await otherRow.getByRole('button', { name: 'Save details', exact: true }).click(); await expect(page.getByRole('button', { name: /^Month:/ })).toBeEnabled();
+  await otherRow.getByRole('button', { name: 'Save details', exact: true }).click(); await expect(selectedMonth(page)).toBeEnabled();
   const saved = await backend.get<'MonthlySheet'>(`/monthly-sheets/${month}`);
   expect(saved.sections.flatMap(section => section.items).find(item => item.name === 'Salary renamed')).toMatchObject({ note: 'Concurrent note', amount_minor: '10000' });
   expect(saved.sections.flatMap(section => section.items).find(item => item.name === 'Other')).toMatchObject({ note: 'Other unsaved draft' });
 });
 
-test('SGD is fixed before amounts and in empty later months with separate month and year controls', async ({ page, backend }) => {
+test('SGD is fixed before amounts and in empty later months with separate month and year controls', async ({ page, backend }, testInfo) => {
   await signIn(page);
   const change = page.getByRole('button', { name: 'Change currency', exact: true }); await expect(change).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Monthly summary' })).toContainText('No amounts yet');
-  const monthSelect = page.getByRole('button', { name: /^Month:/ });
-  await expect(monthSelect).toHaveText('October 2026'); await monthSelect.click(); await expect(page.getByRole('group', { name: 'Choose month' }).getByRole('button')).toHaveCount(12); await monthSelect.press('Escape');
-  await page.getByRole('button', { name: 'Next month', exact: true }).click(); await expect(monthSelect).toHaveText('November 2026'); await expect(monthSelect).toBeEnabled();
-  await page.getByRole('button', { name: 'Previous month', exact: true }).click(); await expect(monthSelect).toHaveText('October 2026'); await expect(monthSelect).toBeEnabled();
+  const monthSelect = selectedMonth(page);
+  await expect(monthSelect).toHaveAccessibleName('October 2026'); await expect(page.getByRole('group', { name: 'Month', exact: true }).getByRole('button', { name: / \d{4}$/ })).toHaveCount(testInfo.project.name === 'phone-chromium' ? 5 : 12);
+  await page.getByRole('button', { name: 'November 2026', exact: true }).click(); await expect(monthSelect).toHaveAccessibleName('November 2026'); await expect(monthSelect).toBeEnabled();
+  await page.getByRole('button', { name: 'October 2026', exact: true }).click(); await expect(monthSelect).toHaveAccessibleName('October 2026'); await expect(monthSelect).toBeEnabled();
   await backend.add('Salary', '0'); await page.reload(); await signIn(page);
-  await selectMonth(page, '2027-01'); await expect(monthSelect).toHaveText('January 2027');
+  await selectMonth(page, '2027-01'); await expect(monthSelect).toHaveAccessibleName('January 2027');
   await expect(page.getByRole('region', { name: 'Income', exact: true })).toBeVisible(); await expect(change).toHaveCount(0);
   const later = await backend.get<'MonthlySheet'>('/monthly-sheets/2027-01'); expect(later.currency).toBe('SGD'); expect(later.currency_locked).toBe(true); expect(later.sections.flatMap(section => section.items)).toHaveLength(0);
 });
@@ -125,7 +125,7 @@ for (const changed of ['removed', 'relocated'] as const) for (const action of ['
   const other = await context.newPage(); await signIn(other);
   const old = await backend.get<'MonthlySheet'>(`/monthly-sheets/${month}`); const item = old.sections[0].items[0]; const { id, recurrence_since: _since, ...input } = item;
   await other.request.put(`/api/v1/monthly-sheets/${month}/items/${id}`, { headers: { Authorization: `Bearer ${bearer}`, 'Idempotency-Key': randomUUID(), 'If-Match': `"${old.version}"` }, data: { ...input, note: 'Concurrent note', section_id: changed === 'relocated' ? sectionIds.otherIn : item.section_id } }).then(response => expect(response.status()).toBe(200));
-  if (changed === 'removed') { await other.reload(); await signIn(other); await other.getByRole('button', { name: 'Salary', exact: true }).click(); await other.getByRole('button', { name: 'Skip this month', exact: true }).click(); await expect(other.getByLabel('Amount for Salary', { exact: true })).toHaveCount(0); }
+  if (changed === 'removed') { await other.reload(); await signIn(other); await other.getByRole('button', { name: 'Salary', exact: true }).click(); await other.getByRole('button', { name: 'Remove from October', exact: true }).click(); await expect(other.getByLabel('Amount for Salary', { exact: true })).toHaveCount(0); }
   const salary = page.getByLabel('Amount for Salary', { exact: true }); const refund = page.getByLabel('Amount for Refund', { exact: true });
   await salary.fill('111'); await refund.focus(); await refund.fill('22'); await refund.press('Tab');
   await expect(page.getByRole('button', { name: 'Compare latest' })).toBeVisible(); await page.getByRole('button', { name: 'Compare latest' }).click();
@@ -134,7 +134,7 @@ for (const changed of ['removed', 'relocated'] as const) for (const action of ['
   const row = page.locator(`[data-item="${id}"]`);
   if (action === 'discard') await row.getByRole('button', { name: 'Discard edit', exact: true }).click();
   else await row.getByRole('button', { name: changed === 'removed' ? 'Restore and reapply amount' : 'Save amount', exact: true }).click();
-  await expect(page.getByRole('button', { name: /^Month:/ })).toBeEnabled();
+  await expect(selectedMonth(page)).toBeEnabled();
   const saved = await backend.get<'MonthlySheet'>(`/monthly-sheets/${month}`); const savedItem = saved.sections.flatMap(section => section.items).find(row => row.id === id);
   if (changed === 'removed' && action === 'discard') expect(savedItem).toBeUndefined();
   else expect(savedItem).toMatchObject({ amount_minor: action === 'reapply' ? '11100' : '10000', note: 'Concurrent note', section_id: changed === 'relocated' ? sectionIds.otherIn : item.section_id });
@@ -156,7 +156,7 @@ test('noncommitted 503 then exact retry 412 releases uncertainty for comparison'
   await backend.add('Concurrent', '100'); await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('button', { name: 'Compare latest' })).toBeVisible(); expect(attempts[1]).toEqual(attempts[0]);
   await page.getByRole('button', { name: 'Compare latest' }).click(); await expect(field).toHaveValue('111');
-  await page.getByRole('button', { name: 'Save amount', exact: true }).click(); await expect(page.getByRole('button', { name: /^Month:/ })).toBeEnabled();
+  await page.getByRole('button', { name: 'Save amount', exact: true }).click(); await expect(selectedMonth(page)).toBeEnabled();
   expect(attempts[2].key).not.toBe(attempts[0].key);
 });
 
