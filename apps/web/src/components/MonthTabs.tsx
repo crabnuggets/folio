@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { monthNames } from '../lib/money';
 import { ChevronLeft, ChevronRight } from './icons';
 
@@ -20,6 +20,12 @@ export function MonthTabs({ month, current, disabled, reason, onChange }: { mont
   const year = Number(month.slice(0, 4));
   const selected = Number(month.slice(5));
   const phone = useSyncExternalStore(subscribe, isPhone, () => false);
+  const strip = useRef<HTMLDivElement>(null);
+  // The strip scrolls rather than the page; keep the selected tab in view.
+  useLayoutEffect(() => {
+    const tab = strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (tab && strip.current) strip.current.scrollLeft = tab.offsetLeft - strip.current.offsetLeft - (strip.current.clientWidth - tab.offsetWidth) / 2;
+  }, [month, phone]);
   const tab = (tabYear: number, tabMonth: number) => {
     const target = value(tabYear, tabMonth);
     const pressed = target === month;
@@ -34,7 +40,7 @@ export function MonthTabs({ month, current, disabled, reason, onChange }: { mont
       <span className="year-label">{year}</span>
       <button type="button" className="icon-button quiet" aria-label="Next year" title="Next year" disabled={disabled || year >= 9999} onClick={() => onChange(value(year + 1, selected))}><ChevronRight /></button>
     </div>
-    <div className="month-strip">{phone
+    <div className="month-strip" ref={strip}>{phone
       ? [-2, -1, 0, 1, 2].map(delta => { const at = shift(year, selected, delta); return tab(at.year, at.month); })
       : monthNames.map((_, index) => tab(year, index + 1))}</div>
   </div>;

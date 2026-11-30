@@ -13,7 +13,7 @@
   --scrim: rgba(31, 27, 46, .45);
   --tab-0: #BFEBD3; --tab-1: #C4DEFA; --tab-2: #DCD2FB; --tab-3: #FBE7A1; --tab-4: #FBD3BF; --tab-5: #F6CBE0; --tab-6: #BDE8E6; --tab-7: #D9EDB4; --tab-8: #EADBC2; --tab-9: #D5DAE6;
   --tint-0: #EEFAF3; --tint-1: #EEF5FE; --tint-2: #F4F0FE; --tint-3: #FEF8DF; --tint-4: #FEF1EA; --tint-5: #FDF0F6; --tint-6: #ECF9F8; --tint-7: #F4FAE6; --tint-8: #F9F4EA; --tint-9: #F1F3F8;
-  --mark-tile: #1F1B2E; --mark-back: #DCD2FB; --mark-front: #FBE7A1; --mark-dot: #BFEBD3; --mark-line: #1F1B2E;
+  --mark-tile: #1F1B2E; --mark-back: #DCD2FB; --mark-front: #FBE7A1; --mark-dot: #BFEBD3;
   --shadow-dialog: 0 30px 60px -30px rgba(31, 27, 46, .5); --shadow-menu: 0 20px 40px -20px rgba(31, 27, 46, .45), 0 0 0 1.5px var(--rule);
   --radius-sm: 8px; --radius-md: 12px; --radius-lg: 14px; --radius-xl: 16px; --radius-2xl: 22px;
   --control: 44px; --row: 60px;
@@ -26,7 +26,7 @@
   --scrim: rgba(0, 0, 0, .6);
   --tab-0: #9FD9BC; --tab-1: #A5C8EE; --tab-2: #C3B6F0; --tab-3: #EBD27E; --tab-4: #EDB89F; --tab-5: #E3A9C6; --tab-6: #9BD3D0; --tab-7: #BFD98F; --tab-8: #D6C4A3; --tab-9: #B9C0D2;
   --tint-0: #1F342B; --tint-1: #1E2D42; --tint-2: #2C2646; --tint-3: #3A321A; --tint-4: #3C2A21; --tint-5: #3A2331; --tint-6: #1C3433; --tint-7: #2B3519; --tint-8: #352E20; --tint-9: #272B37;
-  --mark-tile: #FFFFFF; --mark-back: #A996EE; --mark-front: #1F1B2E; --mark-dot: #7FCFA6; --mark-line: #FFFFFF;
+  --mark-tile: #FFFFFF; --mark-back: #A996EE; --mark-front: #1F1B2E; --mark-dot: #7FCFA6;
   --shadow-dialog: 0 30px 60px -30px rgba(0, 0, 0, .7); --shadow-menu: 0 20px 40px -20px rgba(0, 0, 0, .7), 0 0 0 1.5px var(--rule);
 }
 .tone-0 { --tab: var(--tab-0); --tint: var(--tint-0); } .tone-1 { --tab: var(--tab-1); --tint: var(--tint-1); }
@@ -59,7 +59,7 @@ small, .hint { color: var(--ink-muted); font-size: .84375rem; font-weight: 500; 
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -.035em; line-height: 1; }
 
 /* Buttons: control tall, radius-md, button type. Primary is ink, quiet sits on ground or sheet, tint lives inside its section. */
-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--control); padding: 0 16px; border: 0; border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: .90625rem; font-weight: 700; line-height: 1.25; white-space: nowrap; transition: background-color .12s, filter .12s, opacity .12s; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--control); padding: 6px 16px; border: 0; border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: .90625rem; font-weight: 700; line-height: 1.25; text-align: center; transition: background-color .12s, filter .12s, opacity .12s; }
 button:disabled { cursor: not-allowed; opacity: .45; }
 @media (hover: hover) { button:hover:not(:disabled) { filter: brightness(.96); } :root[data-theme=dark] button:hover:not(:disabled) { filter: brightness(1.12); } }
 button.primary { background: var(--ink); color: var(--sheet); }
@@ -80,6 +80,7 @@ input::placeholder, textarea::placeholder { color: var(--ink-muted); opacity: 1;
 input:focus, select:focus, textarea:focus { outline: 2px solid transparent; border-color: var(--ink); background: var(--sheet); }
 input[aria-invalid=true] { border-color: var(--danger); }
 input:disabled, select:disabled, textarea:disabled { opacity: .6; }
+:root[data-theme=dark] select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23B7B1CE' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
 select { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23575170' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
 .amount-input { text-align: right; font-variant-numeric: tabular-nums; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -169,7 +170,7 @@ input[role=switch]:focus-visible { outline: 2px solid var(--ink); outline-offset
 button.save-status.is-failed { min-height: var(--control); padding: 0 10px; background: var(--danger-surface); color: var(--danger-ink); font-weight: 700; }
 .app-menu { position: relative; }
 .menu-list { position: absolute; top: calc(100% + 8px); right: 0; z-index: 25; display: flex; flex-direction: column; width: 264px; padding: 6px; border-radius: var(--radius-xl); background: var(--sheet); box-shadow: var(--shadow-menu); }
-.menu-item { justify-content: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 0 14px; border-radius: 10px; background: none; font-size: .9375rem; font-weight: 600; text-align: left; }
+.menu-item { white-space: nowrap; justify-content: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 0 14px; border-radius: 10px; background: none; font-size: .9375rem; font-weight: 600; text-align: left; }
 @media (hover: hover) { .menu-item:hover:not(:disabled) { filter: none; background: var(--ground); } }
 .menu-list hr { width: auto; margin: 4px 10px; border: 0; border-top: 1.5px solid var(--rule); }
 
@@ -181,7 +182,7 @@ button.save-status.is-failed { min-height: var(--control); padding: 0 10px; back
 .year-label { min-width: 44px; font-size: .9375rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
 .month-strip { display: flex; flex: 1; align-items: flex-end; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .month-strip::-webkit-scrollbar { display: none; }
-.month-tab { position: relative; flex: 1 0 auto; min-width: 56px; height: 48px; padding: 0 12px; border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: transparent; color: var(--ink-muted); font-size: .9375rem; font-weight: 600; }
+.month-tab { position: relative; white-space: nowrap; flex: 1 0 auto; min-width: 56px; height: 48px; padding: 0 12px; border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: transparent; color: var(--ink-muted); font-size: .9375rem; font-weight: 600; }
 .month-tab:disabled { cursor: not-allowed; opacity: 1; color: color-mix(in srgb, var(--ink-muted) 60%, transparent); }
 @media (hover: hover) { .month-tab:hover:not(:disabled, [aria-pressed=true]) { filter: none; background: color-mix(in srgb, var(--sheet) 55%, transparent); color: var(--ink); } }
 .month-tab[aria-pressed=true] { background: var(--sheet); color: var(--ink); font-weight: 800; }
@@ -298,7 +299,7 @@ button.save-status.is-failed { min-height: var(--control); padding: 0 10px; back
 .explanation-editor legend + * { clear: both; }
 .explanation-editor > .sheet-button { align-self: flex-start; }
 .explanation-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(84px, 112px) var(--control); gap: 6px; align-items: center; }
-.item-details input, .item-details textarea, .add-form input:not([type=checkbox]) { background: var(--sheet); }
+.item-details input:not([type=checkbox]), .item-details textarea, .add-form input:not([type=checkbox]) { background: var(--sheet); }
 .item-details input:focus, .item-details textarea:focus, .add-form input:focus { border-color: var(--ink); }
 .item-details .icon-button.quiet { background: none; }
 .details-hint { margin: 0; }
@@ -389,7 +390,7 @@ dialog::backdrop { background: var(--scrim); }
 .bottom-stack > * { pointer-events: auto; }
 .toast { display: flex; align-items: center; gap: 4px; max-width: min(600px, 100%); padding: 6px 6px 6px 18px; border-radius: var(--radius-xl); background: var(--ink); color: var(--sheet); box-shadow: 0 16px 30px -16px rgba(31, 27, 46, .6); font-size: .90625rem; font-weight: 600; }
 .toast-text { padding: 4px 8px 4px 0; overflow-wrap: anywhere; }
-.toast button { background: none; color: inherit; }
+.toast button { background: none; color: inherit; white-space: nowrap; }
 .toast .toast-action { text-decoration: underline; text-underline-offset: 3px; }
 .toast .toast-close { width: var(--control); padding: 0; }
 
@@ -407,13 +408,14 @@ dialog::backdrop { background: var(--scrim); }
   .topbar.is-compact .brand-word { display: none; }
   .topbar-lead { gap: 10px; }
   .topbar-blank { display: none; }
-  .save-status { margin-right: 2px; }
+  .topbar-tools { flex: 1 1 auto; }
+  .save-status { display: block; flex: 0 1 auto; min-width: 0; margin-right: 2px; overflow: hidden; text-overflow: ellipsis; }
+  .save-status.is-pending::before, .save-status svg { display: none; }
   .save-status.is-saved { display: none; }
   .topbar-tools { gap: 4px; }
   .page { padding: 0 12px 40px; }
   .month-tabs { flex-wrap: wrap; padding: 0 4px; }
   .year-stepper { width: 100%; height: 44px; margin: 0; }
-  .year-stepper .icon-button { width: 40px; }
   .year-label { min-width: 0; padding: 0 4px; }
   .month-tab { flex: 1 1 auto; min-width: 44px; padding: 0 8px; }
   .month-sheet { gap: 24px; padding: 20px 14px 24px; border-radius: var(--radius-2xl); }
@@ -460,8 +462,11 @@ dialog::backdrop { background: var(--scrim); }
   .topbar .brand-word { display: none; }
   .sheet-row { grid-template-columns: minmax(0, 1fr) 108px; }
   .amount-field { width: 108px; }
+  .month-tab { min-width: 40px; padding: 0 6px; font-size: .875rem; }
   .remainder-figure { font-size: 3rem; }
   .section-rename { flex-wrap: wrap; }
 }
+@media (pointer: coarse) { .item-name { min-height: var(--control); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+@media (forced-colors: active) { .segmented label { border: 2px solid transparent; } .segmented label:has(:checked) { border-color: CanvasText; } }
 @media (forced-colors: active) { .bar i, .bar-key i, .swatch, .section-tab, .month-tab[aria-pressed=true] { forced-color-adjust: none; } }

@@ -84,7 +84,7 @@ export function ItemRow({ item, section, sheet, api, available, locked, failed, 
   </div>;
 }
 
-export function Explanations({ label, parts, unexplained, exponent }: { label: string; parts: S['MonthlyExplanation'][]; unexplained: string | null; exponent: number }) {
+function Explanations({ label, parts, unexplained, exponent }: { label: string; parts: S['MonthlyExplanation'][]; unexplained: string | null; exponent: number }) {
   const value = (minor: string) => groupAmount(moneyInput(minor, exponent));
   return <dl className="explanation-list" aria-label={label}>
     {parts.map((part, index) => <div key={index}><dt>{part.name}</dt><dd>{value(part.amount_minor)}</dd></div>)}

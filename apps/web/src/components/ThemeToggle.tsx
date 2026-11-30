@@ -9,7 +9,7 @@ function subscribe(onChange: () => void) {
   return () => observer.disconnect();
 }
 
-export function ThemeToggle({ showLabel = false, onChoose }: { showLabel?: boolean; onChoose?: () => void }) {
+export function ThemeToggle({ showLabel = false }: { showLabel?: boolean }) {
   const dark = useSyncExternalStore(subscribe, () => document.documentElement.dataset.theme === 'dark');
   const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
   return <button type="button" className={showLabel ? 'menu-item' : 'icon-button quiet'} aria-label={showLabel ? undefined : label} title={showLabel ? undefined : label} onClick={() => {
@@ -18,6 +18,5 @@ export function ThemeToggle({ showLabel = false, onChoose }: { showLabel?: boole
     const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (color) color.content = themeColors[theme];
     try { localStorage.setItem('folio-theme', theme); } catch { /* Keep the choice for this page when storage is unavailable. */ }
-    onChoose?.();
   }}>{dark ? <Sun /> : <Moon />}{showLabel && label}</button>;
 }
