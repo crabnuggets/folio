@@ -5,6 +5,7 @@ import { formatMoney, formatMonth, groupAmount, monthNames, moneyInput, parseMon
 import { sectionTone } from './lib/palette';
 import { Form, text } from './components/Form';
 import { Dialog } from './components/Dialog';
+import { Presence, useLast } from './lib/motion';
 import { ChevronRight } from './components/icons';
 
 type Draft = S['MonthlyDraft'];
@@ -15,6 +16,8 @@ export function MonthlyDraftReview({ api, sheet, signedIn, disabled, onDirty, on
   feedback(id: string): ReactNode;
 }) {
   const [selected, setSelected] = useState<Draft>();
+  // The dialog keeps showing the last proposal while it fades out.
+  const view = useLast(selected);
   const [edited, setEdited] = useState(false);
   const [editing, setEditing] = useState(false);
   const [discards, setDiscards] = useState(0);
@@ -95,40 +98,40 @@ export function MonthlyDraftReview({ api, sheet, signedIn, disabled, onDirty, on
       <button type="button" className="primary" disabled={disabled || Boolean(selected)} onClick={() => { setSelected(draft); setEdited(false); setEditing(false); setError(undefined); }}>Review<span className="sr-only"> {draft.name}</span></button>
       {feedback(draft.id)}
     </li>)}</ul>}
-    {selected && <Dialog wide={Boolean(selected.amendment || selected.recurrence_change)} title={`${selected.recurrence_change ? 'Recurring item change' : selected.amendment ? 'Amendment' : 'Proposal'} for ${selected.name}`} subtitle={selected.recurrence_change ? undefined : `${sectionName(selected.section_id) ?? 'Unknown section'}, ${formatMonth(sheet.month)}`} locked={locked} onClose={() => { if (edited) setConfirmClose(true); else setSelected(undefined); }}>
-      <div className={`draft-body tone-${sectionTone(sheet, selected.section_id)}`}>
-        {selected.recurrence_change ? <div className="draft-compare">
-          <section aria-label={`Settings for ${selected.name} when proposed`}><h3>When proposed</h3><Settings repeat={selected.recurrence_change.base_repeat_monthly} usual={selected.recurrence_change.base_usual_amount_minor} section={sectionName(selected.recurrence_change.base_section_id)} money={money} /></section>
-          <section className="is-proposed" aria-label={`Proposed settings for ${selected.name}`}><h3>From {formatMonth(selected.month)}</h3><Settings repeat={selected.repeat_monthly} usual={selected.usual_amount_minor} section={sectionName(selected.section_id)} money={money} /></section>
-        </div> : selected.amendment ? <div className="draft-compare">
-          <section aria-label={`Entered ${selected.name}`}><h3>Entered when proposed</h3><Figure value={selected.amendment.base_amount_minor} sheet={sheet} small />
-            {selected.amendment.base_explanations.length > 0 && <Breakdown label={`Entered explanations for ${selected.name}`} amount={selected.amendment.base_amount_minor} parts={selected.amendment.base_explanations} sheet={sheet} />}</section>
-          <section className="is-proposed" aria-label={`Proposed ${selected.name}`}><h3>Proposed</h3><Figure value={selected.amount_minor} sheet={sheet} small />
-            {selected.explanations.length > 0 && <Breakdown label={`Explanations for ${selected.name}`} amount={selected.amount_minor ?? '0'} parts={selected.explanations} sheet={sheet} />}</section>
-        </div> : <div className="draft-proposed">{selected.amount_minor == null ? <p className="draft-figure is-blank">Blank this month</p> : <Figure value={selected.amount_minor} sheet={sheet} />}
-          {selected.repeat_monthly && <p className="draft-repeat">{selected.usual_amount_minor == null ? 'Repeats monthly' : `Repeats monthly, usual ${money(selected.usual_amount_minor)}`}</p>}
-          {selected.explanations.length > 0 && <><p className="label">Explanations</p><Breakdown label={`Explanations for ${selected.name}`} amount={selected.amount_minor ?? '0'} parts={selected.explanations} sheet={sheet} /></>}</div>}
-        <p className="draft-consequence">{consequence(selected)}</p>
-        {selected.recurrence_change && selected.note && <p className="draft-note">Note: {selected.note}</p>}
-        {selected.evidence && <figure className="draft-evidence"><blockquote>{selected.evidence}</blockquote>{selected.source_id && <figcaption>Source: {selected.source_id}, {selected.external_id}</figcaption>}</figure>}
-        {!selected.recurrence_change && <div className="draft-edit">
+    <Presence open={Boolean(selected)}>{view && <Dialog wide={Boolean(view.amendment || view.recurrence_change)} title={`${view.recurrence_change ? 'Recurring item change' : view.amendment ? 'Amendment' : 'Proposal'} for ${view.name}`} subtitle={view.recurrence_change ? undefined : `${sectionName(view.section_id) ?? 'Unknown section'}, ${formatMonth(sheet.month)}`} locked={locked} onClose={() => { if (edited) setConfirmClose(true); else setSelected(undefined); }}>
+      <div className={`draft-body tone-${sectionTone(sheet, view.section_id)}`}>
+        {view.recurrence_change ? <div className="draft-compare">
+          <section aria-label={`Settings for ${view.name} when proposed`}><h3>When proposed</h3><Settings repeat={view.recurrence_change.base_repeat_monthly} usual={view.recurrence_change.base_usual_amount_minor} section={sectionName(view.recurrence_change.base_section_id)} money={money} /></section>
+          <section className="is-proposed" aria-label={`Proposed settings for ${view.name}`}><h3>From {formatMonth(view.month)}</h3><Settings repeat={view.repeat_monthly} usual={view.usual_amount_minor} section={sectionName(view.section_id)} money={money} /></section>
+        </div> : view.amendment ? <div className="draft-compare">
+          <section aria-label={`Entered ${view.name}`}><h3>Entered when proposed</h3><Figure value={view.amendment.base_amount_minor} sheet={sheet} small />
+            {view.amendment.base_explanations.length > 0 && <Breakdown label={`Entered explanations for ${view.name}`} amount={view.amendment.base_amount_minor} parts={view.amendment.base_explanations} sheet={sheet} />}</section>
+          <section className="is-proposed" aria-label={`Proposed ${view.name}`}><h3>Proposed</h3><Figure value={view.amount_minor} sheet={sheet} small />
+            {view.explanations.length > 0 && <Breakdown label={`Explanations for ${view.name}`} amount={view.amount_minor ?? '0'} parts={view.explanations} sheet={sheet} />}</section>
+        </div> : <div className="draft-proposed">{view.amount_minor == null ? <p className="draft-figure is-blank">Blank this month</p> : <Figure value={view.amount_minor} sheet={sheet} />}
+          {view.repeat_monthly && <p className="draft-repeat">{view.usual_amount_minor == null ? 'Repeats monthly' : `Repeats monthly, usual ${money(view.usual_amount_minor)}`}</p>}
+          {view.explanations.length > 0 && <><p className="label">Explanations</p><Breakdown label={`Explanations for ${view.name}`} amount={view.amount_minor ?? '0'} parts={view.explanations} sheet={sheet} /></>}</div>}
+        <p className="draft-consequence">{consequence(view)}</p>
+        {view.recurrence_change && view.note && <p className="draft-note">Note: {view.note}</p>}
+        {view.evidence && <figure className="draft-evidence"><blockquote>{view.evidence}</blockquote>{view.source_id && <figcaption>Source: {view.source_id}, {view.external_id}</figcaption>}</figure>}
+        {!view.recurrence_change && <div className="draft-edit">
           <button type="button" className="disclosure" aria-expanded={editing || edited} onClick={() => setEditing(!editing)} disabled={edited}><ChevronRight size={16} />Edit before accepting</button>
-          <div hidden={!(editing || edited)} onChangeCapture={() => setEdited(true)}><Form key={`${selected.id}-${selected.version}-${discards}`} formId={formId} submit="Save proposal edits" disabled={locked} defaults={{ name: selected.name, section_id: selected.section_id, amount: moneyInput(selected.amount_minor, sheet.currency_exponent), note: selected.note, keep_breakdown: true }} fields={[
-            ...(selected.amendment ? [] : [
+          <div hidden={!(editing || edited)} onChangeCapture={() => setEdited(true)}><Form key={`${view.id}-${view.version}-${discards}`} formId={formId} submit="Save proposal edits" disabled={locked} defaults={{ name: view.name, section_id: view.section_id, amount: moneyInput(view.amount_minor, sheet.currency_exponent), note: view.note, keep_breakdown: true }} fields={[
+            ...(view.amendment ? [] : [
               { name: 'name', label: 'Item name', required: true },
               { name: 'section_id', label: 'Section', type: 'select' as const, required: true, options: sheet.sections.map(section => ({ value: section.id, label: `${section.name} (money ${section.direction})` })) },
             ]),
-            { name: 'amount', label: 'Proposed amount (SGD)', type: 'money', required: !selected.repeat_monthly, hint: selected.repeat_monthly ? 'Optional. Leave blank to add the item without an amount this month.' : undefined },
+            { name: 'amount', label: 'Proposed amount (SGD)', type: 'money', required: !view.repeat_monthly, hint: view.repeat_monthly ? 'Optional. Leave blank to add the item without an amount this month.' : undefined },
             { name: 'note', label: 'Note', type: 'textarea' },
-            ...(selected.explanations.length ? [{ name: 'keep_breakdown', label: 'Keep explanations', type: 'checkbox' as const, hint: 'Clear this to remove the explanations from this proposal, for example after lowering the amount below them.' }] : []),
+            ...(view.explanations.length ? [{ name: 'keep_breakdown', label: 'Keep explanations', type: 'checkbox' as const, hint: 'Clear this to remove the explanations from this proposal, for example after lowering the amount below them.' }] : []),
           ]} onSubmit={async values => {
             const entered = text(values, 'amount').trim();
-            const amount = selected.repeat_monthly && !entered ? null : parseMoney(entered, sheet.currency_exponent);
+            const amount = view.repeat_monthly && !entered ? null : parseMoney(entered, sheet.currency_exponent);
             if (amount != null && BigInt(amount) < 0n) throw new Error('Enter zero or a positive amount.');
             // An amendment stays on its item; only the amount, note and explanations can change.
-            const item = selected.amendment ? { name: selected.name, section_id: selected.section_id } : { name: text(values, 'name'), section_id: text(values, 'section_id') };
+            const item = view.amendment ? { name: view.name, section_id: view.section_id } : { name: text(values, 'name'), section_id: text(values, 'section_id') };
             keepOpen.current = true;
-            command.current = api.command<'MonthlyDraft'>(`/monthly-drafts/${selected.id}`, { ...item, amount_minor: amount, note: text(values, 'note'), ...(values.keep_breakdown === false ? { explanations: [] } : {}) }, { method: 'PUT', version: selected.version });
+            command.current = api.command<'MonthlyDraft'>(`/monthly-drafts/${view.id}`, { ...item, amount_minor: amount, note: text(values, 'note'), ...(values.keep_breakdown === false ? { explanations: [] } : {}) }, { method: 'PUT', version: view.version });
             await run();
           }} /></div></div>}
         {error != null && <div className="notice is-error" role="alert"><p>{errorMessage(error)}</p>{command.current && <button type="button" className="primary" disabled={busy} onClick={() => void run()}>Try again</button>}{error instanceof ApiError && error.status === 412 && <button type="button" className="quiet" onClick={() => { setSelected(undefined); void reload(); }}>Reload proposals</button>}</div>}
@@ -143,18 +146,18 @@ export function MonthlyDraftReview({ api, sheet, signedIn, disabled, onDirty, on
         <button type="button" className="quiet" disabled={locked} onClick={() => { setDiscards(count => count + 1); setEdited(false); }}>Discard edits</button>
         <button type="submit" form={formId} className="primary" disabled={locked}>Save proposal edits</button>
       </> : <>
-        <p className="dialog-footer-note">{selected.recurrence_change ? 'Undo on the sheet reverses an accepted change.' : selected.amendment ? 'Undo on the sheet reverses an accepted amendment.' : 'Undo on the sheet reverses an accepted proposal.'}</p>
+        <p className="dialog-footer-note">{view.recurrence_change ? 'Undo on the sheet reverses an accepted change.' : view.amendment ? 'Undo on the sheet reverses an accepted amendment.' : 'Undo on the sheet reverses an accepted proposal.'}</p>
         <button type="button" className="quiet" disabled={locked} onClick={() => {
           keepOpen.current = false;
-          command.current = api.command<'MonthlyDraft'>(`/monthly-drafts/${selected.id}/reject`, {}, { version: selected.version }); void run();
-        }}>Reject {kind(selected)}</button>
+          command.current = api.command<'MonthlyDraft'>(`/monthly-drafts/${view.id}/reject`, {}, { version: view.version }); void run();
+        }}>Reject {kind(view)}</button>
         <button type="button" className="primary" disabled={locked} onClick={() => {
-          const draft = selected;
+          const draft = view;
           setSelected(undefined);
           void onAccept(draft, () => void reload());
-        }}>Accept {kind(selected)}</button>
+        }}>Accept {kind(view)}</button>
       </>}</div>
-    </Dialog>}
+    </Dialog>}</Presence>
   </section>;
 }
 
