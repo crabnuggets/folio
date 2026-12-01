@@ -2,10 +2,11 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { errorMessage, type ApiClient, type S } from '../lib/api';
 import { formatMoney, groupAmount, monthNames, moneyInput, parseMoney } from '../lib/money';
 import { Check, Close, Plus, Repeat } from '../components/icons';
+import { flash, Reveal } from '../lib/motion';
 import { amount, findItem, updateInput, validateExplanations, type Item, type Job, type Perform, type Section, type Sheet, type Toast } from './shared';
 
-export function ItemRow({ item, section, sheet, api, available, locked, failed, status, feedback, perform, markDirty, notify }: {
-  item: Item; section: Section; sheet: Sheet; api: ApiClient; available: boolean; locked: boolean; failed: boolean; status: React.ReactNode; feedback(detail?: React.ReactNode): React.ReactNode; perform: Perform; markDirty(key: string, value: boolean): void; notify(toast: Toast): void;
+export function ItemRow({ fresh = false, item, section, sheet, api, available, locked, failed, status, feedback, perform, markDirty, notify }: {
+  fresh?: boolean; item: Item; section: Section; sheet: Sheet; api: ApiClient; available: boolean; locked: boolean; failed: boolean; status: React.ReactNode; feedback(detail?: React.ReactNode): React.ReactNode; perform: Perform; markDirty(key: string, value: boolean): void; notify(toast: Toast): void;
 }) {
   const [value, setValue] = useState(moneyInput(item.amount_minor, sheet.currency_exponent));
   const edited = useRef(false);
@@ -16,6 +17,15 @@ export function ItemRow({ item, section, sheet, api, available, locked, failed, 
   const [details, setDetails] = useState(false);
   const [focused, setFocused] = useState(false);
   const amountInput = useRef<HTMLInputElement>(null);
+  // Decided once: a row that arrives after its month loaded slides in.
+  const [arrived] = useState(fresh);
+  // An amount that changes without typing here (usual amounts, an accepted proposal, undo) rings briefly.
+  const shownAmount = useRef(item.amount_minor);
+  useEffect(() => {
+    if (item.amount_minor === shownAmount.current) return;
+    shownAmount.current = item.amount_minor;
+    if (item.amount_minor != null && !edited.current && document.activeElement !== amountInput.current) flash(amountInput.current);
+  }, [item.amount_minor]);
   // Swapping grouped display for the raw value drops the selection; typing must replace, not append.
   useLayoutEffect(() => { if (focused) amountInput.current?.select(); }, [focused]);
   const current = findItem(sheet, item.id);
@@ -31,6 +41,7 @@ export function ItemRow({ item, section, sheet, api, available, locked, failed, 
   const clean = (result: Sheet) => {
     edited.current = false; markDirty(item.id, false); setError('');
     const saved = findItem(result, item.id);
+    if (saved) shownAmount.current = saved.amount_minor;
     if (saved) setValue(moneyInput(saved.amount_minor, sheet.currency_exponent));
   };
   const save = (explicit = false) => {
@@ -49,7 +60,7 @@ export function ItemRow({ item, section, sheet, api, available, locked, failed, 
   const discard = () => { edited.current = false; markDirty(item.id, false); setValue(moneyInput(item.amount_minor, sheet.currency_exponent)); setError(''); requestAnimationFrame(() => document.getElementById(`item-${item.id}`)?.focus()); };
   const closeDetails = () => { detailsDirty.current = false; setDetails(false); requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById(`item-${item.id}`)?.focus(); }); };
   const movedTo = current ? `Moved to ${sheet.sections.find(section => section.id === current.section_id)?.name} in another tab.` : 'Removed in another tab.';
-  return <div className={`sheet-row${details ? ' is-open' : ''}`} data-item={item.id}>
+  return <div className={`sheet-row${details ? ' is-open' : ''}${arrived ? ' is-fresh' : ''}`} data-item={item.id}>
     <div className="item-cell">
       <button type="button" id={`item-${item.id}`} className="item-name" aria-expanded={details} title={details ? undefined : 'Item details'} onClick={event => { if (!details) { openedByTouch.current = event.detail > 0 && Boolean(window.matchMedia?.('(pointer: coarse)').matches); setDetails(true); } else if (!detailsDirty.current) closeDetails(); }}>{item.name}</button>
       <div className="item-meta">{item.repeat_monthly && <span className="meta-monthly"><Repeat />Monthly</span>}{status}</div>
@@ -80,7 +91,7 @@ export function ItemRow({ item, section, sheet, api, available, locked, failed, 
     {reviewEdit && <div className="row-notice is-review">{placementChanged ? <>{movedTo} Your unsaved edits remain here. Save to reapply or discard them. Latest saved amount: {saved}</> : <>Your entry: {entered || 'blank'}. Latest saved: {saved}.</>}<div className="actions"><button type="button" className="primary" onClick={() => save(true)} disabled={!available}>{!current ? 'Restore and reapply amount' : placementChanged ? 'Save amount' : entered ? `Keep my ${entered}` : 'Keep blank'}</button><button type="button" className="quiet" data-discard-amount={item.id} onClick={discard}>{placementChanged ? 'Discard edit' : item.amount_minor == null ? 'Use saved blank' : `Use saved ${groupAmount(moneyInput(item.amount_minor, sheet.currency_exponent))}`}</button></div></div>}
     {placementChanged && !reviewEdit && <p className="row-notice is-review">{movedTo} Your unsaved edits remain here. Save to reapply or discard them.</p>}
     {!details && Boolean(item.explanations?.length) && <Explanations label={`Explanations for ${item.name}`} parts={item.explanations!} unexplained={item.unexplained_minor ?? null} exponent={sheet.currency_exponent} />}
-    {details && <ItemDetails item={item} sheet={sheet} api={api} perform={perform} saveEdit={saveEdit} disabled={locked || !available || edited.current} blockedByAmount={edited.current} focusName={!openedByTouch.current} markDirty={(key, value) => { detailsDirty.current = value; markDirty(key, value); }} onClose={closeDetails} clean={clean} notify={notify} />}
+    <Reveal open={details}><ItemDetails item={item} sheet={sheet} api={api} perform={perform} saveEdit={saveEdit} disabled={locked || !available || edited.current} blockedByAmount={edited.current} focusName={!openedByTouch.current} markDirty={(key, value) => { detailsDirty.current = value; markDirty(key, value); }} onClose={closeDetails} clean={clean} notify={notify} /></Reveal>
   </div>;
 }
 

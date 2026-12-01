@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flash, Presence, prefersMotion, Reveal, useCountUp, useLast, usePresence } from './lib/motion';
 import { ApiClient, ApiError, errorMessage, isUncertain, type Command } from './lib/api';
 import { formatMoney, formatMonth, groupAmount, monthNames, moneyInput } from './lib/money';
 import { sectionTone } from './lib/palette';
@@ -16,6 +17,16 @@ import { currentMonth, findItem, type Item, type Job, type Perform, type Section
 export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiClient; signedIn: boolean; onDirty(value: boolean): void; onLogout(): void }) {
   const [redoToken, setRedoToken] = useState<string>();
   const [month, setMonth] = useState(currentMonth);
+  // A month change first slides the old sheet away, then loads the new month as it slides in.
+  const [leaving, setLeaving] = useState<{ month: string; forward: boolean }>();
+  const [arrival, setArrival] = useState<'forward' | 'back'>();
+  const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // While the sheet slides sideways its summary is out of view; that must not look like scrolling past it.
+  const [sliding, setSliding] = useState(false);
+  const slideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => { clearTimeout(leaveTimer.current); clearTimeout(slideTimer.current); }, []);
+  // Rows that appear after a month has loaded slide in; the first render of a month does not.
+  const seenRows = useRef({ month: '', ids: new Set<string>() });
   const [sheet, setSheet] = useState<Sheet>();
   const sheetRef = useRef<Sheet>(undefined);
   const [loading, setLoading] = useState(false);
@@ -162,7 +173,9 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
   };
   const locked = (key: string) => Boolean(jobs[key] && jobs[key].status !== 'saved');
   const focusItem = (id: string) => { requestAnimationFrame(() => document.getElementById(`amount-${id}`)?.focus()); };
-  const available = online && !loading && !loadError && sheet?.currency === 'SGD';
+  const ready = online && !loading && !loadError && sheet?.currency === 'SGD';
+  // The outgoing sheet takes no more writes while it slides away.
+  const available = ready && !leaving;
   const itemsIn = (section: Section) => {
     const items = section.items.filter(item => !retainedRows.current.has(item.id) || retainedRows.current.get(item.id)!.section_id === section.id);
     for (const retained of retainedRows.current.values()) {
@@ -171,27 +184,53 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
     return items;
   };
   const history = (action: 'undo' | 'redo') => { setToast(null); return perform(action, latest => api.command<'MonthlySheet'>(`/monthly-sheets/${month}/undo`, { undo_token: latest.undo_token }, { version: latest.version })); };
-  const changeMonth = (value: string) => { setMonth(value); setAddSection(null); setToast(null); };
+  const changeMonth = (value: string) => {
+    setAddSection(null); setToast(null);
+    const ahead = value > (leaving?.month ?? month);
+    clearTimeout(leaveTimer.current);
+    if (value === month) { if (leaving) setArrival(ahead ? 'forward' : 'back'); setLeaving(undefined); clearTimeout(slideTimer.current); slideTimer.current = setTimeout(() => setSliding(false), 450); return; }
+    if (!prefersMotion()) { setMonth(value); return; }
+    setLeaving({ month: value, forward: ahead }); setSliding(true); clearTimeout(slideTimer.current);
+    leaveTimer.current = setTimeout(() => {
+      setLeaving(undefined); setArrival(ahead ? 'forward' : 'back'); setMonth(value);
+      slideTimer.current = setTimeout(() => setSliding(false), 450);
+    }, 250);
+  };
   const hasEntries = Boolean(sheet && (sheet.sections.some(section => section.items.length > 0) || sheet.remainder_minor !== '0'));
   // The figure shows only once some amount is entered; blank recurring rows alone are not a remainder.
   const hasAmounts = Boolean(sheet && (sheet.sections.some(section => section.items.some(item => item.amount_minor != null)) || sheet.remainder_minor !== '0'));
   const canUseUsual = Boolean(sheet?.sections.some(section => section.items.some(item => item.repeat_monthly && item.amount_minor == null && item.usual_amount_minor != null)));
   const failed = Object.values(jobs).some(job => job.status === 'failed');
   const pending = queue.current.length > 0;
-  const status = !online ? 'Waiting for connection' : loading ? 'Loading…' : loadError != null ? 'Not loaded' : failed ? 'Not saved' : pending ? 'Saving…' : dirty.size ? 'Unsaved changes' : available ? 'All changes saved' : 'Unavailable';
+  const status = !online ? 'Waiting for connection' : loading ? 'Loading…' : loadError != null ? 'Not loaded' : failed ? 'Not saved' : pending ? 'Saving…' : dirty.size ? 'Unsaved changes' : ready ? 'All changes saved' : 'Unavailable';
   const monthName = monthNames[Number(month.slice(5)) - 1];
-  const negative = sheet?.remainder_minor.startsWith('-') ?? false;
+  useEffect(() => { if (sheet) seenRows.current = { month: sheet.month, ids: new Set(sheet.sections.flatMap(section => section.items.map(item => item.id))) }; }, [sheet]);
+  const freshRow = (id: string) => seenRows.current.month === month && !seenRows.current.ids.has(id);
+  const remainder = useCountUp(sheet ? hasAmounts ? sheet.remainder_minor : '0' : undefined);
+  const shownNegative = remainder.startsWith('-');
+  const shownToast = useLast(toast);
+  const toastPresence = usePresence(Boolean(toast));
+  const goToFirstBlank = () => {
+    const field = document.querySelector<HTMLInputElement>('.amount-field:placeholder-shown:not(:disabled)');
+    if (!field) return;
+    if (!prefersMotion()) { field.focus(); return; }
+    const from = document.activeElement;
+    field.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    flash(field);
+    // Focus follows the scroll unless the person has moved on.
+    setTimeout(() => { if (document.activeElement === from || document.activeElement === document.body) field.focus({ preventScroll: true }); }, 380);
+  };
   const share = sheet && BigInt(sheet.money_in_minor) > 0n ? Number(BigInt(sheet.money_out_minor) * 100n / BigInt(sheet.money_in_minor)) : null;
   const summaryNote = !hasAmounts ? hasEntries ? canUseUsual ? `Enter ${monthName}'s amounts below, or use a section's usual amounts.` : `Enter ${monthName}'s amounts below to see what remains.` : 'Start with Income: add what comes in, then what goes out.'
     : sheet && BigInt(sheet.money_out_minor) > BigInt(sheet.money_in_minor) ? 'Money out is more than money in. Not a bank balance.'
     : share != null && BigInt(sheet!.money_out_minor) > 0n ? `${share}% of money in is going out. Not a bank balance.` : 'Money in minus money out. Not a bank balance.';
   return <div className="app-shell"><a className="skip-link" href="#main">Skip to content</a>
-    <header className={`topbar${!summaryVisible && sheet ? ' is-compact' : ''}`}><div className="topbar-inner">
-      <div className="topbar-lead"><Brand />{!summaryVisible && sheet && <span className="topbar-remainder">{hasAmounts ? <>Remainder <strong>{formatMoney(sheet.remainder_minor, sheet.currency, sheet.currency_exponent)}</strong></> : 'No amounts yet'}{sheet.missing_count > 0 && <span className="topbar-blank">{sheet.missing_count} blank</span>}</span>}</div>
+    <header className={`topbar${!summaryVisible && !sliding && sheet ? ' is-compact' : ''}`}><div className="topbar-inner">
+      <div className="topbar-lead"><Brand />{!summaryVisible && !sliding && sheet && <span className="topbar-remainder">{hasAmounts ? <>Remainder <strong>{formatMoney(sheet.remainder_minor, sheet.currency, sheet.currency_exponent)}</strong></> : 'No amounts yet'}{sheet.missing_count > 0 && <span className="topbar-blank">{sheet.missing_count} blank</span>}</span>}</div>
       <div className="topbar-tools">
         {failed ? <button type="button" className="save-status is-failed" onClick={() => document.querySelector('.row-notice.is-error')?.scrollIntoView?.({ block: 'center' })}><Alert />{status}</button> : <span className={`save-status${status === 'All changes saved' ? ' is-saved' : ' is-pending'}${status === 'All changes saved' && !hasEntries || !sheet && loading ? ' is-idle' : ''}`} role="status">{status === 'All changes saved' && <Check />}{status}</span>}
         {(['undo', 'redo'] as const).map(action => <button type="button" key={action} className="icon-button" aria-label={action === 'undo' ? 'Undo' : 'Redo'} title={action === 'undo' ? 'Undo' : 'Redo'} disabled={blocked || !available || !sheet?.undo_token || (action === 'redo' ? redoToken !== sheet.undo_token : redoToken === sheet.undo_token)} onClick={() => void history(action)}>{action === 'undo' ? <Undo /> : <Redo />}</button>)}
-        <AppMenu signOutDisabled={blocked || loading} sectionsDisabled={!sheet} onSections={() => setManaging(true)} onLogout={onLogout} onExport={async () => {
+        <AppMenu signOutDisabled={blocked || loading} sectionsDisabled={!sheet || Boolean(leaving)} onSections={() => setManaging(true)} onLogout={onLogout} onExport={async () => {
           try {
             const result = await api.get<'Export'>('/exports');
             const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
@@ -202,8 +241,8 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
       </div>
     </div></header>
     <div className="page">
-      <MonthTabs month={month} current={currentMonth()} disabled={blocked || loading || !online} reason={blocked ? 'Save or discard your changes to switch months' : !online ? 'Reconnect to switch months' : undefined} onChange={changeMonth} />
-      <main id="main" className="month-sheet" tabIndex={-1}>
+      <MonthTabs month={leaving?.month ?? month} current={currentMonth()} disabled={blocked || loading || !online} reason={blocked ? 'Save or discard your changes to switch months' : !online ? 'Reconnect to switch months' : undefined} onChange={changeMonth} />
+      <main id="main" className="month-sheet" tabIndex={-1}><div key={month} inert={Boolean(leaving)} className={`sheet-slide${leaving ? ` is-leaving-${leaving.forward ? 'forward' : 'back'}` : arrival ? ` is-entering-${arrival}` : ''}`}>
         <div className={`page-status${!online ? ' is-offline' : loading && !sheet ? ' is-loading' : ''}`} role="status">{!online ? "You're offline. Amounts you type stay here until you reconnect and save them. Closing this tab loses them." : loading && !sheet ? 'Loading your sheet. The server may take a moment to wake up.' : ''}</div>
         {jobs.undo?.status !== 'saved' && feedback('undo')}{jobs.redo?.status !== 'saved' && feedback('redo')}
         {loadError != null && <div className="notice is-error" role="alert"><p>{loadError instanceof ApiError && loadError.status < 500 ? errorMessage(loadError) : `Couldn't load ${formatMonth(month)}. Check your connection and try again.`}{sheet ? ' The amounts shown may be out of date.' : ''}</p><button type="button" className="primary" onClick={() => void load(loadedMonth.current !== month)}>Retry loading</button></div>}
@@ -212,7 +251,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
           {sheet.currency !== 'SGD' && <p className="notice">Historical {sheet.currency} amounts are read-only and preserved in export. No currency conversion has been applied.</p>}
           <section className="summary" aria-label="Monthly summary">
             <div className="summary-figure"><h1>Monthly remainder</h1>
-              <output ref={setSummaryElement} className={`remainder-figure${hasAmounts ? '' : ' is-empty'}`}>{hasAmounts ? <><span className="currency-code">{sheet.currency}</span> {negative ? '−' : ''}{groupAmount(moneyInput(negative ? sheet.remainder_minor.slice(1) : sheet.remainder_minor, sheet.currency_exponent))}</> : 'No amounts yet'}</output>
+              <output ref={setSummaryElement} className={`remainder-figure${hasAmounts ? '' : ' is-empty'}`}>{hasAmounts ? <><span className="currency-code">{sheet.currency}</span> {shownNegative ? '−' : ''}{groupAmount(moneyInput(shownNegative ? remainder.slice(1) : remainder, sheet.currency_exponent))}</> : 'No amounts yet'}</output>
               <p className="summary-note">{summaryNote}</p>
             </div>
             <SummaryBars sheet={sheet} hasAmounts={hasAmounts} />
@@ -221,7 +260,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
             <MonthlyDraftReview key={month} api={api} sheet={sheet} signedIn={signedIn} disabled={blocked || !available} onDirty={setDraftDirty} feedback={id => feedback(`draft-${id}`)} onAccept={(draft, done) => perform(`draft-${draft.id}`, latest => api.command<'MonthlySheet'>(`/monthly-drafts/${draft.id}/accept`, { sheet_version: latest.version }, { version: draft.version }), result => { done(); setToast({ text: 'Proposal accepted.', undo: result.undo_token ? 'Undo accept' : undefined }); })} />
             {sheet.missing_count > 0 && <section className="panel blank-panel" aria-label="Blank items"><div><h2>{sheet.missing_count} {sheet.missing_count === 1 ? 'item' : 'items'} still blank</h2>
               <p className="panel-note">{hasAmounts ? 'Totals leave them out until you enter an amount.' : 'Monthly items carry over by name. Their amounts start blank.'}</p></div>
-              <button type="button" className="sheet-button" onClick={() => document.querySelector<HTMLInputElement>('.amount-field:placeholder-shown:not(:disabled)')?.focus()}>Go to first blank</button></section>}
+              <button type="button" className="sheet-button" onClick={goToFirstBlank}>Go to first blank</button></section>}
           </div>
           <div className="sheet-columns">{(['in', 'out'] as const).map(direction => <div className="sheet-column" key={direction}><h2>Money {direction}</h2>
             {sheet.sections.filter(section => section.direction === direction).map(section => {
@@ -231,9 +270,9 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
               return <section className={`section tone-${sectionTone(sheet, section.id)}`} key={section.id} aria-label={section.name}>
                 <h3 className="section-tab">{section.name}{meta && <span className="section-tab-meta">{meta}</span>}</h3>
                 <div className="section-body">
-                  {items.map(item => <ItemRow key={`${month}-${item.id}`} item={item} section={section} sheet={sheet} api={api} available={Boolean(available)} locked={locked(item.id) || locked(`${item.id}-restore`)} failed={jobs[item.id]?.status === 'failed'} status={rowStatus(item.id, `${item.id}-restore`)} feedback={detail => <>{feedback(item.id, detail, true)}{feedback(`${item.id}-restore`, undefined, true)}</>} perform={perform} markDirty={markDirty} notify={setToast} />)}
+                  {items.map(item => <ItemRow key={`${month}-${item.id}`} fresh={freshRow(item.id)} item={item} section={section} sheet={sheet} api={api} available={Boolean(available)} locked={locked(item.id) || locked(`${item.id}-restore`)} failed={jobs[item.id]?.status === 'failed'} status={rowStatus(item.id, `${item.id}-restore`)} feedback={detail => <>{feedback(item.id, detail, true)}{feedback(`${item.id}-restore`, undefined, true)}</>} perform={perform} markDirty={markDirty} notify={setToast} />)}
                   {!items.length && <p className="empty">Nothing here this month.</p>}
-                  {addSection === section.id && <AddItem section={section} sheet={sheet} api={api} signedIn={signedIn} perform={perform} locked={locked('add')} feedback={feedback('add')} focusItem={focusItem} onDirty={value => markDirty('add', value)} close={() => { setAddSection(null); markDirty('add', false); requestAnimationFrame(() => document.getElementById(`add-${section.id}`)?.focus()); }} />}
+                  <Reveal open={addSection === section.id}><AddItem section={section} sheet={sheet} api={api} signedIn={signedIn} perform={perform} locked={locked('add')} feedback={feedback('add')} focusItem={focusItem} onDirty={value => markDirty('add', value)} close={() => { setAddSection(null); markDirty('add', false); requestAnimationFrame(() => document.getElementById(`add-${section.id}`)?.focus()); }} /></Reveal>
                   <div className="section-foot">
                     <div className="section-actions">{addSection !== section.id && <button type="button" id={`add-${section.id}`} className="tint-button" disabled={!available || failed || addSection !== null && dirty.has('add')} onClick={() => setAddSection(section.id)}><Plus />Add item<span className="sr-only"> to {section.name}</span></button>}
                       {usual && <button type="button" className="tint-button" disabled={blocked || !available} onClick={() => void perform(`usual-${section.id}`, latest => api.command<'MonthlySheet'>(`/monthly-sheets/${month}/usual-amounts`, { section_id: section.id }, { version: latest.version }))}>Use usual amounts</button>}</div>
@@ -245,13 +284,13 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
             })}
           </div>)}</div>
           <footer className="sheet-footer">All amounts in {sheet.currency}.</footer>
-          {managing && <ManageSections sheet={sheet} disabled={blocked || !available} perform={perform} api={api} feedback={key => feedback(key)} onClose={() => setManaging(false)} />}
+          <Presence open={managing}><ManageSections sheet={sheet} disabled={blocked || !available} perform={perform} api={api} feedback={key => feedback(key)} onClose={() => setManaging(false)} /></Presence>
         </>}
-      </main>
+      </div></main>
     </div>
-    <div className="bottom-stack" hidden={!toast}>
-      {toast && <div className="toast" role="status"><span className="toast-text">{toast.text}</span>
-        {toast.undo && <button type="button" className="toast-action" disabled={blocked || !available} onClick={() => void history('undo')}>{toast.undo}</button>}
+    <div className="bottom-stack" hidden={!toastPresence.mounted}>
+      {toastPresence.mounted && shownToast && <div className={`toast${toastPresence.closing ? ' is-closing' : ''}`} role="status" inert={toastPresence.closing}><span className="toast-text">{shownToast.text}</span>
+        {shownToast.undo && <button type="button" className="toast-action" disabled={blocked || !available} onClick={() => void history('undo')}>{shownToast.undo}</button>}
         <button type="button" className="toast-close" aria-label="Dismiss message" onClick={() => setToast(null)}><Close size={16} /></button></div>}
     </div>
   </div>;

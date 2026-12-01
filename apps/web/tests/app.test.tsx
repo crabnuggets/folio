@@ -95,3 +95,33 @@ it('ignores a delayed StrictMode startup load after changing the reporting month
     await waitFor(() => expect(screen.getByRole('region', { name: 'Monthly summary' }).textContent).toContain('SGD 100.00'));
   } finally { releasePrevious(); releaseCurrent(); }
 });
+it('opens a year list from the year and keeps the month when a year is picked', async () => {
+  const opened: string[] = [];
+  const api = new ApiClient(async input => {
+    const path = String(input);
+    if (path.endsWith('/settings')) return new Response(JSON.stringify(settings));
+    const month = path.match(/monthly-sheets\/(\d{4}-\d{2})\/open$/)?.[1];
+    if (month) { opened.push(month); return new Response(JSON.stringify({ ...emptySheet, month })); }
+    return new Response(JSON.stringify({ available: false, connected: false, sharing: false, models: [], reason: '' }));
+  });
+  api.setToken('synthetic-test-only-bearer');
+  render(<QueryClientProvider client={new QueryClient()}><MonthlySheet api={api} signedIn onDirty={() => {}} onLogout={() => {}} /></QueryClientProvider>);
+  await screen.findByRole('heading', { name: 'Monthly remainder' });
+  const [year, month] = opened[0].split('-');
+  const trigger = screen.getByRole('button', { name: `${year}, choose a year` });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(trigger);
+  const list = screen.getByRole('list', { name: 'Year' });
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  const options = Array.from(list.querySelectorAll('button')).map(option => option.textContent);
+  expect(options).toEqual([-3, -2, -1, 0, 1].map(delta => `${Number(year) + delta}${delta === 0 ? 'This year' : ''}`));
+  expect(document.activeElement?.textContent).toBe(`${year}This year`);
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(screen.queryByRole('list', { name: 'Year' })).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('button', { name: String(Number(year) - 2) }));
+  expect(screen.queryByRole('list', { name: 'Year' })).toBeNull();
+  await waitFor(() => expect(opened).toContain(`${Number(year) - 2}-${month}`));
+  expect(selectedMonth()?.getAttribute('aria-label')).toMatch(new RegExp(`${Number(year) - 2}$`));
+});

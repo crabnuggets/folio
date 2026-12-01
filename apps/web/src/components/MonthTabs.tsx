@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { monthNames } from '../lib/money';
+import { usePresence } from '../lib/motion';
 import { ChevronLeft, ChevronRight } from './icons';
 
 const value = (year: number, month: number) => `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
@@ -37,11 +38,47 @@ export function MonthTabs({ month, current, disabled, reason, onChange }: { mont
   return <div className="month-tabs" role="group" aria-label="Month" title={reason}>
     <div className="year-stepper">
       <button type="button" className="icon-button quiet" aria-label="Previous year" title="Previous year" disabled={disabled || year <= 1900} onClick={() => onChange(value(year - 1, selected))}><ChevronLeft /></button>
-      <span className="year-label">{year}</span>
+      <YearPicker year={year} thisYear={Number(current.slice(0, 4))} disabled={disabled} onPick={picked => onChange(value(picked, selected))} />
       <button type="button" className="icon-button quiet" aria-label="Next year" title="Next year" disabled={disabled || year >= 9999} onClick={() => onChange(value(year + 1, selected))}><ChevronRight /></button>
     </div>
     <div className="month-strip" ref={strip}>{phone
       ? [-2, -1, 0, 1, 2].map(delta => { const at = shift(year, selected, delta); return tab(at.year, at.month); })
       : monthNames.map((_, index) => tab(year, index + 1))}</div>
+  </div>;
+}
+
+/** The year opens a short list of nearby years. Picking one keeps the month. */
+function YearPicker({ year, thisYear, disabled, onPick }: { year: number; thisYear: number; disabled: boolean; onPick(year: number): void }) {
+  const [open, setOpen] = useState(false);
+  const { mounted, closing } = usePresence(open && !disabled);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // A disabled picker closes for good rather than reopening when it is enabled again.
+  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  const years = Array.from({ length: 5 }, (_, index) => thisYear - 3 + index);
+  if (!years.includes(year)) { years.push(year); years.sort((a, b) => a - b); }
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    root.current?.querySelector<HTMLButtonElement>('.year-option[aria-current="true"]')?.focus();
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  const close = () => { setOpen(false); trigger.current?.focus(); };
+  return <div className="year-picker" ref={root} onBlur={event => { if (open && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }} onKeyDown={event => {
+    if (!open) return;
+    if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    const options = Array.from(root.current?.querySelectorAll<HTMLButtonElement>('.year-option') ?? []);
+    const at = options.indexOf(document.activeElement as HTMLButtonElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : at < 0 ? (event.key === 'ArrowDown' ? 0 : options.length - 1) : (at + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+    options[next]?.focus();
+  }}>
+    <button type="button" ref={trigger} className={`year-button${open ? ' is-active' : ''}`} aria-expanded={open && !disabled} disabled={disabled} aria-label={`${year}, choose a year`} title="Choose a year" onClick={() => setOpen(!open)}><span className="year-label">{year}</span></button>
+    {mounted && <ul className={`year-menu${closing ? ' is-closing' : ''}`} aria-label="Year" inert={closing}>
+      {years.map(option => <li key={option}><button type="button" className="year-option" aria-current={option === year ? 'true' : undefined} disabled={option < 1900 || option > 9999} onClick={() => { close(); if (option !== year) onPick(option); }}>
+        <span>{option}</span>{option === thisYear && <span className="year-note">This year</span>}</button></li>)}
+    </ul>}
   </div>;
 }
