@@ -170,9 +170,12 @@ input[role=switch]:focus-visible { outline: 2px solid var(--ink); outline-offset
 .save-status.is-pending::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--dash); }
 button.save-status.is-failed { min-height: var(--control); padding: 0 10px; background: var(--danger-surface); color: var(--danger-ink); font-weight: 700; }
 .app-menu { position: relative; }
-.menu-list { position: absolute; top: calc(100% + 8px); right: 0; z-index: 25; display: flex; flex-direction: column; width: 264px; padding: 6px; border-radius: var(--radius-xl); background: var(--sheet); box-shadow: var(--shadow-menu); }
+.menu-list { position: absolute; top: calc(100% + 8px); right: 0; z-index: 25; display: flex; flex-direction: column; width: 288px; padding: 6px; border-radius: var(--radius-xl); background: var(--sheet); box-shadow: var(--shadow-menu); }
 .menu-item { white-space: nowrap; justify-content: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 0 14px; border-radius: 10px; background: none; font-size: .9375rem; font-weight: 600; text-align: left; }
 @media (hover: hover) { .menu-item:hover:not(:disabled) { filter: none; background: var(--ground); } }
+.menu-switch { display: flex; align-items: center; min-height: 60px; padding-right: 8px; cursor: pointer; }
+.menu-switch-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.menu-switch-text small { font-size: .8125rem; }
 .menu-list hr { width: auto; margin: 4px 10px; border: 0; border-top: 1.5px solid var(--rule); }
 
 /* Month tabs: a strip on ground whose selected tab joins the month sheet. */
@@ -298,6 +301,16 @@ button.save-status.is-failed { min-height: var(--control); padding: 0 10px; back
 .explanation-list dt { min-width: 0; overflow-wrap: anywhere; }
 .explanation-list dd { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .explanation-list .unexplained { margin-top: 4px; padding-top: 8px; border-top: 1.5px solid var(--tab); color: var(--ink-muted); }
+/* On the sheet: the top three charges, then the rest and the credits as one line each, until the list is opened. */
+.explanations { grid-column: 1 / -1; margin: 4px 0 8px; padding: 8px 14px; border-radius: var(--radius-md); background: var(--tint); overflow-anchor: none; }
+.explanations:has(> .explanation-toggle) { padding-bottom: 0; }
+.explanations .explanation-list { margin: 0; padding: 0; border-radius: 0; background: none; }
+.explanations dt { flex: 1; }
+.explanation-list .is-rollup dt { color: var(--ink-muted); }
+.share-bar { display: block; width: var(--share); height: 4px; margin-top: 4px; border-radius: 2px; background: var(--tab); background: oklch(from var(--tab) calc(l - .14) calc(c * 1.6) h); }
+:root[data-theme=dark] .share-bar { background: var(--tab); }
+.explanation-toggle { min-height: var(--control); margin-left: -8px; padding: 0 8px; background: none; font-size: .875rem; }
+@media (hover: hover) { .explanation-toggle:hover:not(:disabled) { filter: none; text-decoration: underline; text-underline-offset: 3px; } }
 .explanation-list .unexplained dd { font-weight: 600; }
 
 /* Item details and the add form: a tint panel inside the section's sheet. */
@@ -503,6 +516,11 @@ dialog::backdrop { background: var(--scrim); }
 .reveal.is-moving { overflow: hidden; }
 .reveal.is-closing { overflow: hidden; pointer-events: none; animation: close-up .22s ease-in forwards; }
 .sheet-row > .reveal { grid-column: 1 / -1; }
+.explanations.is-moving { overflow: hidden; }
+.explanation-list > .is-entering { animation: explanation-in .32s var(--ease-out) var(--delay, 0ms) backwards; }
+@keyframes explanation-in { from { opacity: 0; transform: translateY(-6px); } }
+.explanation-toggle svg { transition: transform .38s var(--ease-out); }
+.explanation-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
 .reveal-ghost { background: var(--tint); }
 @keyframes open-down { from { max-height: 0; opacity: 0; } to { max-height: 960px; opacity: 1; } }
 @keyframes close-up { from { max-height: var(--h, 960px); opacity: 1; } to { max-height: 0; opacity: 0; } }
@@ -523,5 +541,6 @@ dialog.is-closing::backdrop { animation: fade-out .2s forwards; }
 @keyframes toast-out { to { opacity: 0; transform: translateY(16px); } }
 @media (pointer: coarse) { .item-name { min-height: var(--control); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after, ::backdrop { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { .explanation-list > .is-entering { animation: none; } }
 @media (forced-colors: active) { .segmented label { border: 2px solid transparent; } .segmented label:has(:checked) { border-color: CanvasText; } }
 @media (forced-colors: active) { .bar i, .bar-key i, .swatch, .section-tab, .month-tab[aria-pressed=true] { forced-color-adjust: none; } }

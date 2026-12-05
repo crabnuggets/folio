@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { usePresence } from '../lib/motion';
-import { Download, More, Sections, SignOut } from '../components/icons';
+import { setShowAllExplanations, useShowAllExplanations } from '../lib/preferences';
+import { Download, Explain, More, Sections, SignOut } from '../components/icons';
 
 export function AppMenu({ signOutDisabled, sectionsDisabled, onSections, onExport, onLogout }: { signOutDisabled: boolean; sectionsDisabled: boolean; onSections(): void; onExport(): void; onLogout(): void }) {
   const [open, setOpen] = useState(false);
@@ -14,11 +15,13 @@ export function AppMenu({ signOutDisabled, sectionsDisabled, onSections, onExpor
     return () => document.removeEventListener('pointerdown', outside);
   }, []);
   useEffect(() => { if (open) root.current?.querySelector<HTMLButtonElement>('.menu-list button:not(:disabled)')?.focus(); }, [open]);
+  const { showAll } = useShowAllExplanations();
   const choose = (action: () => void) => () => { setOpen(false); trigger.current?.focus(); action(); };
   return <div className="app-menu" ref={root} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }} onKeyDown={event => { if (event.key === 'Escape' && open) { setOpen(false); trigger.current?.focus(); } }}>
     <button type="button" ref={trigger} className={`icon-button${open ? ' is-active' : ''}`} aria-label="Menu" title="Menu" aria-expanded={open} onClick={() => setOpen(!open)}><More /></button>
     {mounted && <div className={`menu-list${closing ? ' is-closing' : ''}`} inert={closing}>
       <ThemeToggle showLabel />
+      <label className="menu-item menu-switch"><Explain /><span className="menu-switch-text">Show all explanations<small id="explanations-switch-hint" aria-hidden="true">Folio remembers this.</small></span><input type="checkbox" role="switch" aria-describedby="explanations-switch-hint" checked={showAll} onChange={event => setShowAllExplanations(event.target.checked)} /></label>
       <hr />
       <button type="button" className="menu-item" disabled={sectionsDisabled} onClick={choose(onSections)}><Sections />Manage sections</button>
       <button type="button" className="menu-item" title="Downloads a JSON file of your monthly sheets and proposals" onClick={choose(onExport)}><Download />Export data</button>

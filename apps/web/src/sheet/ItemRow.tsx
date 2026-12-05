@@ -3,6 +3,7 @@ import { errorMessage, type ApiClient, type S } from '../lib/api';
 import { formatMoney, groupAmount, monthNames, moneyInput, parseMoney } from '../lib/money';
 import { Check, Close, Plus, Repeat } from '../components/icons';
 import { flash, Reveal } from '../lib/motion';
+import { Explanations, type ExplanationChoice } from './Explanations';
 import { amount, findItem, updateInput, validateExplanations, type Item, type Job, type Perform, type Section, type Sheet, type Toast } from './shared';
 
 export function ItemRow({ fresh = false, item, section, sheet, api, available, locked, failed, status, feedback, perform, markDirty, notify }: {
@@ -16,6 +17,8 @@ export function ItemRow({ fresh = false, item, section, sheet, api, available, l
   const [error, setError] = useState('');
   const [details, setDetails] = useState(false);
   const [focused, setFocused] = useState(false);
+  // Kept here so a card's opened list stays open while its details are edited.
+  const [explanationChoice, setExplanationChoice] = useState<ExplanationChoice | null>(null);
   const amountInput = useRef<HTMLInputElement>(null);
   // Decided once: a row that arrives after its month loaded slides in.
   const [arrived] = useState(fresh);
@@ -90,17 +93,9 @@ export function ItemRow({ fresh = false, item, section, sheet, api, available, l
     {feedback(edited.current ? `Totals still use ${item.amount_minor == null ? 'a blank amount' : formatMoney(item.amount_minor, sheet.currency, sheet.currency_exponent)}.` : undefined)}
     {reviewEdit && <div className="row-notice is-review">{placementChanged ? <>{movedTo} Your unsaved edits remain here. Save to reapply or discard them. Latest saved amount: {saved}</> : <>Your entry: {entered || 'blank'}. Latest saved: {saved}.</>}<div className="actions"><button type="button" className="primary" onClick={() => save(true)} disabled={!available}>{!current ? 'Restore and reapply amount' : placementChanged ? 'Save amount' : entered ? `Keep my ${entered}` : 'Keep blank'}</button><button type="button" className="quiet" data-discard-amount={item.id} onClick={discard}>{placementChanged ? 'Discard edit' : item.amount_minor == null ? 'Use saved blank' : `Use saved ${groupAmount(moneyInput(item.amount_minor, sheet.currency_exponent))}`}</button></div></div>}
     {placementChanged && !reviewEdit && <p className="row-notice is-review">{movedTo} Your unsaved edits remain here. Save to reapply or discard them.</p>}
-    {!details && Boolean(item.explanations?.length) && <Explanations label={`Explanations for ${item.name}`} parts={item.explanations!} unexplained={item.unexplained_minor ?? null} exponent={sheet.currency_exponent} />}
+    {!details && Boolean(item.explanations?.length) && <Explanations label={`Explanations for ${item.name}`} parts={item.explanations!} amountMinor={item.amount_minor} unexplainedMinor={item.unexplained_minor} exponent={sheet.currency_exponent} choice={explanationChoice} onChoice={setExplanationChoice} />}
     <Reveal open={details}><ItemDetails item={item} sheet={sheet} api={api} perform={perform} saveEdit={saveEdit} disabled={locked || !available || edited.current} blockedByAmount={edited.current} focusName={!openedByTouch.current} markDirty={(key, value) => { detailsDirty.current = value; markDirty(key, value); }} onClose={closeDetails} clean={clean} notify={notify} /></Reveal>
   </div>;
-}
-
-function Explanations({ label, parts, unexplained, exponent }: { label: string; parts: S['MonthlyExplanation'][]; unexplained: string | null; exponent: number }) {
-  const value = (minor: string) => groupAmount(moneyInput(minor, exponent));
-  return <dl className="explanation-list" aria-label={label}>
-    {parts.map((part, index) => <div key={index}><dt>{part.name}</dt><dd>{value(part.amount_minor)}</dd></div>)}
-    {unexplained != null && BigInt(unexplained) > 0n && <div className="unexplained"><dt>Unexplained</dt><dd>{value(unexplained)}</dd></div>}
-  </dl>;
 }
 
 function ItemDetails({ item, sheet, api, perform, saveEdit, disabled, blockedByAmount, focusName, markDirty, onClose, clean, notify }: {
