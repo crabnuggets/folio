@@ -27,6 +27,9 @@ export default defineConfig({
     baseURL,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // Panels that open and sheets that slide move the page while a test acts on them,
+    // so a click can land after its target has moved. Tests check behaviour, not motion.
+    reducedMotion: 'reduce',
   },
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } } },
