@@ -1,4 +1,4 @@
-import { test, expect, selectedMonth, signIn, sectionIds, noHorizontalOverflow } from './fixtures';
+import { test, expect, selectedMonth, signIn, sectionIds, noHorizontalOverflow, month, openMenu } from './fixtures';
 
 test('explanations stay within the parent, support partial amounts, removal and Undo', async ({ page, backend }) => {
   await backend.add('Maybank XL Cashback', '128000', sectionIds.cards);
@@ -95,4 +95,65 @@ test('credits are negative explanations that net against the charges, even on a 
   const items = sheet.sections.flatMap(section => section.items);
   expect(items.find(item => item.name === 'Synthetic Visa')?.explanations?.map(entry => entry.amount_minor)).toEqual(['-67983', '-3349', '200000']);
   expect(sheet.money_out_minor).toBe('128668');
+});
+
+test('a long list shows its top three charges until opened, and the sheet-wide switch is remembered', async ({ page, backend }) => {
+  const added = await backend.add('Synthetic Amex', '86064', sectionIds.cards);
+  const item = added.sections.flatMap(section => section.items).find(entry => entry.name === 'Synthetic Amex')!;
+  const charges = Array.from({ length: 30 }, (_, index) => ({ name: `Small charge ${index + 1}`, amount_minor: '100' }));
+  await backend.post<'MonthlySheet'>(`/monthly-sheets/${month}/items/${item.id}`, {
+    name: item.name, section_id: item.section_id, amount_minor: item.amount_minor, repeat_monthly: false, usual_amount_minor: null, note: '',
+    explanations: [{ name: 'Shop', amount_minor: '45648' }, { name: 'Refund', amount_minor: '-5068' }, { name: 'Phone', amount_minor: '21190' }, { name: 'Cashback', amount_minor: '-8122' }, { name: 'Books', amount_minor: '16900' }, ...charges],
+  }, { method: 'PUT', version: added.version });
+  // Rows below the card, so the page is long enough to scroll past it.
+  for (let index = 1; index <= 14; index++) await backend.add(`Synthetic expense ${index}`, '1000', sectionIds.otherOut);
+  await signIn(page);
+  const summary = page.getByLabel('Explanations for Synthetic Amex', { exact: true });
+  const toggle = page.getByRole('button', { name: 'Show all 35', exact: true });
+  const close = page.getByRole('button', { name: 'Show top 3', exact: true });
+  const shortList = async () => {
+    await expect(summary.locator('dt')).toHaveText(['Shop', 'Phone', 'Books', '30 smaller charges', '2 credits', 'Unexplained']);
+    await expect(summary.locator('dd')).toHaveText(['456.48', '211.90', '169.00', '30.00', '−131.90', '125.16']);
+  };
+  await shortList();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(summary.locator('dt')).toHaveCount(36);
+  await expect(summary.locator('dt').nth(34)).toHaveText('Refund');
+  await expect(close).toHaveAttribute('aria-expanded', 'true');
+  // Closing from the foot of a long list keeps the button and the card's name on screen,
+  // also where the browser does not anchor scrolling itself.
+  await page.addStyleTag({ content: '* { overflow-anchor: none !important; }' });
+  await close.scrollIntoViewIfNeeded();
+  await page.mouse.wheel(0, 200);
+  await close.click();
+  await shortList();
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Synthetic Amex', exact: true })).toBeInViewport();
+  await noHorizontalOverflow(page);
+
+  // Using the switch ends a card's own choice, even when the switch goes back to where it was.
+  await toggle.click();
+  await openMenu(page);
+  const all = page.getByRole('switch', { name: 'Show all explanations', exact: true });
+  await expect(all).toHaveAccessibleDescription('Folio remembers this.');
+  await all.check();
+  await expect(summary.locator('dt')).toHaveCount(36);
+  await all.uncheck();
+  await shortList();
+  await all.check();
+  await expect(summary.locator('dt')).toHaveCount(36);
+  // A card closed by hand opens again on the next visit, because only the switch is remembered.
+  await page.keyboard.press('Escape');
+  await close.click();
+  await shortList();
+  await signIn(page);
+  await expect(summary.locator('dt')).toHaveCount(36);
+  await openMenu(page);
+  await expect(all).toBeChecked();
+  await all.uncheck();
+  await shortList();
+  await signIn(page);
+  await shortList();
 });
