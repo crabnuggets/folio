@@ -125,7 +125,9 @@ type State struct {
 	MonthlyDrafts map[string]MonthlyDraft `json:"monthly_drafts"`
 	Settings      Settings                `json:"settings"`
 	AuditEvents   []Audit                 `json:"audit_events"`
-	retained      map[string]json.RawMessage
+	// ClaudeKey is the owner's sealed Claude API key. It is never exported.
+	ClaudeKey *ClaudeKey `json:"claude_key,omitempty"`
+	retained  map[string]json.RawMessage
 }
 
 // Unknown aggregate fields survive writes without loading retired financial types.
@@ -140,7 +142,7 @@ func (s *State) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	for _, key := range []string{"monthly_sheet", "monthly_drafts", "settings", "audit_events"} {
+	for _, key := range []string{"monthly_sheet", "monthly_drafts", "settings", "audit_events", "claude_key"} {
 		delete(fields, key)
 	}
 	*s = State(v)

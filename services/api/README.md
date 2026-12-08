@@ -57,6 +57,18 @@ Claude proposes monthly amounts over MCP; see [MCP setup](../../docs/mcp.md).
 Proposals wait under Pending proposals until the owner accepts, edits or rejects
 them. The in-app ChatGPT composer and its `CHATGPT_*` settings have been removed.
 
+### Import with the owner's Claude API key
+
+Set `CLAUDE_KEY_SECRET` to 32 random bytes in base64 (`openssl rand -base64 32`) to
+turn on the in-app import ([ADR 0012](../../docs/adr/0012-import-with-the-owners-claude-key.md)).
+The owner then saves their own Claude API key in the web app. Folio seals the key
+with this secret and never returns it. `POST /api/v1/monthly-sheets/{month}/import`
+sends the owner's files, the monthly sheet and an optional note to Claude in one
+request, and stages each answer as a pending proposal. Without the secret the
+import routes report `IMPORT_UNAVAILABLE` and the web app hides the import.
+Changing the secret makes a saved key unreadable; the owner pastes the key again.
+Tests use a stand-in Claude API and never call the real one.
+
 ### Built frontend and static hosting
 
 Set `WEB_DIST_DIR` to a built Vite `dist` directory to enable Go's optional SPA

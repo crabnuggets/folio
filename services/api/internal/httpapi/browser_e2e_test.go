@@ -54,12 +54,29 @@ func browserHandler(t *testing.T, webDistDir string) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The import talks to a stand-in Claude API. The owner's note picks its answer,
+	// so a browser test can ask for a failure. No browser test calls the real API.
+	claude := newClaudeStub(func(call claudeCall) claudeReply {
+		switch call.note() {
+		case "rejected":
+			return claudeReply{status: 401}
+		case "declined":
+			return claudeReply{output: "", stop: "refusal"}
+		case "nothing":
+			return claudeReply{output: map[string]any{"summary": "The entered items already cover this statement, so nothing was proposed.", "proposals": []any{}}}
+		case "slow":
+			return claudeReply{output: syntheticStatement(), delay: 2 * time.Second}
+		}
+		return claudeReply{output: syntheticStatement()}
+	})
+	t.Cleanup(claude.server.Close)
+	imports := httpapi.WithImport(httpapi.ImportConfig{Secret: syntheticSecret, BaseURL: claude.server.URL})
 	var mu sync.RWMutex
 	newAPI := func() (http.Handler, error) {
 		if webDistDir == "" {
-			return httpapi.New(store.NewMemory(), ownerID, middleware), nil
+			return httpapi.New(store.NewMemory(), ownerID, middleware, imports), nil
 		}
-		return httpapi.NewWithWebDistDir(store.NewMemory(), ownerID, middleware, webDistDir, auth.BrowserConfig{DevelopmentKey: true})
+		return httpapi.NewWithWebDistDir(store.NewMemory(), ownerID, middleware, webDistDir, auth.BrowserConfig{DevelopmentKey: true}, imports)
 	}
 	api, err := newAPI()
 	if err != nil {

@@ -34,13 +34,16 @@ export class ApiClient {
   // A refreshed token represents the same verified session. Keep in-flight commands valid.
   refreshToken(token: string) { this.token = token; }
 
-  private async request<T>(path: string, init: RequestInit): Promise<T> {
+  private async request<T>(path: string, init: RequestInit, timeoutMs = this.timeoutMs, cancel?: AbortSignal): Promise<T> {
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('..')) throw new Error('Invalid API path');
     if (!this.token) throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
     const generation = this.generation;
     const token = this.token;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const stop = () => controller.abort();
+    cancel?.addEventListener('abort', stop);
+    if (cancel?.aborted) stop();
     try {
       const response = await this.transport(`/api/v1${path}`, {
         ...init, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal,
@@ -67,10 +70,16 @@ export class ApiClient {
     } catch (error) {
       if (error instanceof ApiError || error instanceof UncertainError) throw error;
       throw new UncertainError();
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); cancel?.removeEventListener('abort', stop); }
   }
 
   get<K extends keyof S>(path: string): Promise<S[K]> { return this.request(path, { method: 'GET' }); }
+
+  /** Claude reads the files in one long request. It is not replayed: importing the same
+   * documents again reports the proposals that already exist. */
+  importDocuments(month: string, input: S['ImportInput'], cancel: AbortSignal): Promise<S['ImportResult']> {
+    return this.request(`/monthly-sheets/${month}/import`, { method: 'POST', body: JSON.stringify(input) }, 9 * 60 * 1000, cancel);
+  }
 
   async list<K extends keyof S>(path: string): Promise<S[K][]> {
     const result: S[K][] = [];

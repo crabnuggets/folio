@@ -24,9 +24,13 @@ import (
 const MaxBodyBytes int64 = 1 << 20
 
 type server struct {
-	store store.Store
-	owner string
+	store   store.Store
+	owner   string
+	imports ImportConfig
 }
+
+// Option changes how the API is built.
+type Option func(*server)
 type errorEnvelope struct {
 	Error struct {
 		Code      string            `json:"code"`
@@ -39,17 +43,17 @@ type errorEnvelope struct {
 // New builds the API for ownerID with public liveness and database-readiness routes.
 // middleware wraps /api/v1/; nil denies all API access. Responses receive request
 // and security headers, and recovered panics produce a public internal error.
-func New(db store.Store, ownerID string, middleware func(http.Handler) http.Handler) http.Handler {
-	return newServer(db, ownerID, middleware, "", auth.BrowserConfig{})
+func New(db store.Store, ownerID string, middleware func(http.Handler) http.Handler, options ...Option) http.Handler {
+	return newServer(db, ownerID, middleware, "", auth.BrowserConfig{}, options)
 }
 
 // NewWithWebDistDir builds the API and optionally serves a built React SPA from
 // webDistDir. An empty path preserves API-only behavior. A configured directory
 // must exist and contain a regular index.html; static files are opened beneath
 // that directory and never replace API or health responses.
-func NewWithWebDistDir(db store.Store, ownerID string, middleware func(http.Handler) http.Handler, webDistDir string, browser auth.BrowserConfig) (http.Handler, error) {
+func NewWithWebDistDir(db store.Store, ownerID string, middleware func(http.Handler) http.Handler, webDistDir string, browser auth.BrowserConfig, options ...Option) (http.Handler, error) {
 	if strings.TrimSpace(webDistDir) == "" {
-		return newServer(db, ownerID, middleware, "", browser), nil
+		return newServer(db, ownerID, middleware, "", browser, options), nil
 	}
 	root, err := os.OpenRoot(webDistDir)
 	if err != nil {
@@ -72,11 +76,14 @@ func NewWithWebDistDir(db store.Store, ownerID string, middleware func(http.Hand
 	if err != nil || !indexInfo.Mode().IsRegular() {
 		return nil, errors.New("WEB_DIST_DIR index.html must be a regular file")
 	}
-	return newServer(db, ownerID, middleware, webDistDir, browser), nil
+	return newServer(db, ownerID, middleware, webDistDir, browser, options), nil
 }
 
-func newServer(db store.Store, ownerID string, middleware func(http.Handler) http.Handler, webDistDir string, browser auth.BrowserConfig) http.Handler {
+func newServer(db store.Store, ownerID string, middleware func(http.Handler) http.Handler, webDistDir string, browser auth.BrowserConfig, options []Option) http.Handler {
 	s := &server{store: db, owner: ownerID}
+	for _, option := range options {
+		option(s)
+	}
 	api := http.NewServeMux()
 	s.routes(api)
 	api.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { writeError(w, r, domain.NotFound()) })
@@ -371,4 +378,5 @@ func (s *server) routes(m *http.ServeMux) {
 		})
 	})
 	s.monthlyDraftRoutes(m)
+	s.importRoutes(m)
 }

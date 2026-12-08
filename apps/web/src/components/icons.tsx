@@ -22,4 +22,6 @@ export const Chart = () => <Icon><path d="M4 6h9M4 12h16M4 18h6" strokeWidth="3"
 export const Explain = () => <Icon><path d="M4 6h16M4 12h16M4 18h10" /></Icon>;
 export const Sections = () => <Icon><path d="M4 5h16v5H4zM4 14h7v5H4zM15 14h5v5h-5z" /></Icon>;
 export const Download = () => <Icon><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></Icon>;
+export const Upload = () => <Icon><path d="M12 15V4M7 8l5-5 5 5M5 20h14" /></Icon>;
+export const Key = () => <Icon><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></Icon>;
 export const SignOut = () => <Icon><path d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9" /></Icon>;

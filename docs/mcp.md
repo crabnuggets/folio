@@ -207,6 +207,10 @@ Remove `CHATGPT_REDIRECT_URI` and `CHATGPT_ENCRYPTION_KEY` from any environment
 that sets them. A saved ChatGPT connection stays in the owner document as an
 opaque retired field and is never read.
 
+Folio has an in-app import again, built differently: it uses the owner's own Claude
+API key and stages the same pending proposals as MCP. See
+[ADR 0012](adr/0012-import-with-the-owners-claude-key.md).
+
 ## Legacy removal and storage compatibility
 
 The owner's removal request supersedes ADR 0006's retained legacy endpoints and

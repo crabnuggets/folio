@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { usePresence } from '../lib/motion';
 import { setShowAllExplanations, useShowAllExplanations } from '../lib/preferences';
-import { Categories, Chart, Download, Explain, More, Sections, SignOut } from '../components/icons';
+import { Categories, Chart, Download, Explain, Key, More, Sections, SignOut } from '../components/icons';
 
-export function AppMenu({ signOutDisabled, sectionsDisabled, monthName, onSections, onCategories, onByCategory, onExport, onLogout }: { signOutDisabled: boolean; sectionsDisabled: boolean; monthName: string; onSections(): void; onCategories(): void; onByCategory(): void; onExport(): void; onLogout(): void }) {
+export function AppMenu({ signOutDisabled, sectionsDisabled, monthName, onSections, onCategories, onByCategory, onClaudeKey, onExport, onLogout }: { signOutDisabled: boolean; sectionsDisabled: boolean; monthName: string; onSections(): void; onCategories(): void; onByCategory(): void; onClaudeKey?(): void; onExport(): void; onLogout(): void }) {
   const [open, setOpen] = useState(false);
   const { mounted, closing } = usePresence(open);
   const root = useRef<HTMLDivElement>(null);
@@ -27,6 +27,7 @@ export function AppMenu({ signOutDisabled, sectionsDisabled, monthName, onSectio
       <hr />
       <button type="button" className="menu-item" disabled={sectionsDisabled} onClick={choose(onSections)}><Sections />Manage sections</button>
       <button type="button" className="menu-item" disabled={sectionsDisabled} onClick={choose(onCategories)}><Categories />Categories</button>
+      {onClaudeKey && <button type="button" className="menu-item" onClick={choose(onClaudeKey)}><Key />Claude API key</button>}
       <button type="button" className="menu-item" title="Downloads a JSON file of your monthly sheets and proposals" onClick={choose(onExport)}><Download />Export data</button>
       <hr />
       <button type="button" className="menu-item" disabled={signOutDisabled} title={signOutDisabled ? 'Save or discard your changes to sign out' : undefined} onClick={choose(onLogout)}><SignOut />Sign out</button>

@@ -11,7 +11,8 @@ export function Dialog({ title, subtitle, children, onClose, locked = false, wid
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = ref.current;
     dialog?.showModal();
-    return () => { dialog?.close(); if (previous?.isConnected) previous.focus(); };
+    // When one dialog replaces another, focus stays in the one that is open.
+    return () => { dialog?.close(); if (previous?.isConnected && !document.querySelector('dialog[open]')) previous.focus(); };
   }, []);
   return <dialog ref={ref} className={[wide && 'is-wide', closing && 'is-closing'].filter(Boolean).join(' ') || undefined} inert={closing} aria-labelledby={id} onCancel={event => { event.preventDefault(); if (!locked && !closing) onClose(); }}>
     <div className="dialog-header"><div><h2 id={id}>{title}</h2>{subtitle && <p className="dialog-subtitle">{subtitle}</p>}</div>

@@ -4,7 +4,8 @@ import { ApiClient, ApiError, errorMessage, isUncertain, type Command } from './
 import { formatMoney, formatMonth, groupAmount, monthNames, moneyInput } from './lib/money';
 import { sectionTone } from './lib/palette';
 import { Brand } from './components/Brand';
-import { Alert, Check, Close, Plus, Redo, Undo } from './components/icons';
+import { Alert, Check, Close, Plus, Redo, Undo, Upload } from './components/icons';
+import { useQuery } from '@tanstack/react-query';
 import { MonthTabs } from './components/MonthTabs';
 import { SummaryBars } from './components/SummaryBars';
 import { MonthlyDraftReview } from './MonthlyDraftReview';
@@ -13,6 +14,7 @@ import { AppMenu } from './sheet/AppMenu';
 import { CategorySummary } from './sheet/CategorySummary';
 import { ItemRow } from './sheet/ItemRow';
 import { ManageCategories } from './sheet/ManageCategories';
+import { ClaudeKey, ImportDocuments, importStatusKey } from './sheet/ImportDocuments';
 import { ManageSections } from './sheet/ManageSections';
 import { currentMonth, findItem, type Item, type Job, type Perform, type Section, type Sheet, type Toast } from './sheet/shared';
 
@@ -48,6 +50,9 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
   const [toast, setToast] = useState<Toast | null>(null);
   const [managing, setManaging] = useState(false);
   const [categoryDialog, setCategoryDialog] = useState<'manage' | 'summary'>();
+  // The import is offered only when the server can keep a Claude API key.
+  const importStatus = useQuery({ queryKey: importStatusKey, enabled: signedIn, queryFn: () => api.get<'ImportStatus'>('/import') }).data;
+  const [importDialog, setImportDialog] = useState<'import' | 'key' | 'key-for-import'>();
   const [summaryElement, setSummaryElement] = useState<HTMLElement | null>(null);
   const [summaryVisible, setSummaryVisible] = useState(true);
   const [draftDirty, setDraftDirty] = useState(false);
@@ -232,8 +237,9 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
       <div className="topbar-lead"><Brand />{!summaryVisible && !sliding && sheet && <span className="topbar-remainder">{hasAmounts ? <>Remainder <strong>{formatMoney(sheet.remainder_minor, sheet.currency, sheet.currency_exponent)}</strong></> : 'No amounts yet'}{sheet.missing_count > 0 && <span className="topbar-blank">{sheet.missing_count} blank</span>}</span>}</div>
       <div className="topbar-tools">
         {failed ? <button type="button" className="save-status is-failed" onClick={() => document.querySelector('.row-notice.is-error')?.scrollIntoView?.({ block: 'center' })}><Alert />{status}</button> : <span className={`save-status${status === 'All changes saved' ? ' is-saved' : ' is-pending'}${status === 'All changes saved' && !hasEntries || !sheet && loading ? ' is-idle' : ''}`} role="status">{status === 'All changes saved' && <Check />}{status}</span>}
+        {importStatus?.available && <button type="button" className="import-button" disabled={!sheet || !available} onClick={() => setImportDialog('import')}><Upload /><span>Import</span></button>}
         {(['undo', 'redo'] as const).map(action => <button type="button" key={action} className="icon-button" aria-label={action === 'undo' ? 'Undo' : 'Redo'} title={action === 'undo' ? 'Undo' : 'Redo'} disabled={blocked || !available || !sheet?.undo_token || (action === 'redo' ? redoToken !== sheet.undo_token : redoToken === sheet.undo_token)} onClick={() => void history(action)}>{action === 'undo' ? <Undo /> : <Redo />}</button>)}
-        <AppMenu signOutDisabled={blocked || loading} sectionsDisabled={!sheet || Boolean(leaving)} monthName={monthNames[Number((leaving?.month ?? month).slice(5)) - 1]} onSections={() => setManaging(true)} onCategories={() => setCategoryDialog('manage')} onByCategory={() => setCategoryDialog('summary')} onLogout={onLogout} onExport={async () => {
+        <AppMenu signOutDisabled={blocked || loading} sectionsDisabled={!sheet || Boolean(leaving)} monthName={monthNames[Number((leaving?.month ?? month).slice(5)) - 1]} onSections={() => setManaging(true)} onCategories={() => setCategoryDialog('manage')} onByCategory={() => setCategoryDialog('summary')} onClaudeKey={importStatus?.available && sheet ? () => setImportDialog('key') : undefined} onLogout={onLogout} onExport={async () => {
           try {
             const result = await api.get<'Export'>('/exports');
             const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
@@ -289,6 +295,8 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
           <footer className="sheet-footer">All amounts in {sheet.currency}.</footer>
           <Presence open={managing}><ManageSections sheet={sheet} disabled={blocked || !available} perform={perform} api={api} feedback={key => feedback(key)} onClose={() => setManaging(false)} /></Presence>
           <Presence open={categoryDialog === 'manage'}><ManageCategories sheet={sheet} disabled={blocked || !available} perform={perform} api={api} feedback={key => feedback(key)} undo={() => history('undo')} onClose={() => setCategoryDialog(undefined)} /></Presence>
+          {importStatus && <Presence open={importDialog === 'import'}><ImportDocuments api={api} sheet={sheet} status={importStatus} onKey={() => setImportDialog('key-for-import')} onClose={() => setImportDialog(undefined)} /></Presence>}
+          {importStatus && <Presence open={importDialog === 'key' || importDialog === 'key-for-import'}><ClaudeKey api={api} status={importStatus} onSaved={importDialog === 'key-for-import' ? () => setImportDialog('import') : undefined} onClose={() => setImportDialog(undefined)} /></Presence>}
           <Presence open={categoryDialog === 'summary'}><CategorySummary sheet={sheet} onClose={() => setCategoryDialog(undefined)} onChoose={() => {
             setCategoryDialog(undefined);
             // Closing the dialog returns focus to the menu first; then go to the first line without a category.
