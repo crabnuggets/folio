@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -135,7 +136,12 @@ type importedOutput struct {
 }
 
 // claudeHTTP is shared by every import so connections are reused, not leaked.
-var claudeHTTP = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 2 * time.Minute, IdleConnTimeout: 90 * time.Second, MaxIdleConns: 4}}
+// It keeps the default dial and TLS timeouts; the import's own deadline bounds the rest.
+var claudeHTTP = func() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = 4
+	return &http.Client{Transport: transport}
+}()
 
 func (s *server) importAvailable() bool { return len(s.imports.Secret) == 32 }
 
@@ -215,6 +221,8 @@ func (s *server) importDocuments(w http.ResponseWriter, r *http.Request) {
 	// Uploads and Claude's reading outlast the server's ordinary deadlines.
 	controller := http.NewResponseController(w)
 	_ = controller.SetReadDeadline(time.Now().Add(2 * time.Minute))
+	// A refused upload must still be answered after the server's ordinary write deadline.
+	_ = controller.SetWriteDeadline(time.Now().Add(3 * time.Minute))
 	month := r.PathValue("month")
 	if !domain.ValidMonth(month) {
 		writeError(w, r, domain.Invalid("Invalid monthly sheet month"))
@@ -325,7 +333,10 @@ func importBlocks(in importInput) ([]anthropic.BetaContentBlockParamUnion, error
 	blocks := make([]anthropic.BetaContentBlockParamUnion, 0, len(in.Files)+1)
 	for _, file := range in.Files {
 		raw, err := base64.StdEncoding.DecodeString(file.Data)
-		if err != nil || len(raw) == 0 || len(file.Name) > 255 {
+		if len(file.Name) > 255 {
+			return nil, domain.Invalid("A file name is too long. Rename the file, then attach it again")
+		}
+		if err != nil || len(raw) == 0 {
 			return nil, domain.Invalid("A file could not be read. Attach it again")
 		}
 		switch file.MediaType {
@@ -407,7 +418,8 @@ func streamMessage(ctx context.Context, client anthropic.Client, params anthropi
 func claudeError(err error) error {
 	var apiErr *anthropic.Error
 	if !errors.As(err, &apiErr) {
-		if errors.Is(err, context.DeadlineExceeded) {
+		var network net.Error
+		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &network) && network.Timeout() {
 			return domain.Fail(503, "IMPORT_TIMED_OUT", "Claude took too long to read these files. Nothing was proposed. Import fewer documents at a time")
 		}
 		return domain.Fail(503, "CLAUDE_UNREACHABLE", "Folio could not reach Claude. Nothing was proposed. Import again")

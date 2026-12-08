@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, errorMessage, isUncertain, type ApiClient, type S } from '../lib/api';
 import { formatMoney, formatMonth } from '../lib/money';
 import { Dialog } from '../components/Dialog';
+import { useClosing } from '../lib/motion';
 import { Close, Plus } from '../components/icons';
 import type { Sheet } from './shared';
 
@@ -37,27 +38,34 @@ export function ImportDocuments({ api, sheet, status, onKey, onClose }: { api: A
   const [error, setError] = useState<unknown>();
   const [result, setResult] = useState<S['ImportResult']>();
   useEffect(() => () => reading?.abort(), [reading]);
-  const latest = useRef(files); latest.current = files;
-  const add = async (list: Iterable<File>) => {
+  // The list as it is now. Reading a file takes time, and files can be added or removed meanwhile.
+  const latest = useRef<Picked[]>([]);
+  const list = (next: Picked[]) => { latest.current = next; setFiles(next); };
+  // Files are taken only while the owner is choosing them, not once an import starts or the dialog closes.
+  const choosing = !useClosing() && !result && !reading && Boolean(status.key);
+  const open = useRef(choosing); open.current = choosing;
+  const add = async (dropped: Iterable<File>) => {
+    // A drop or paste empties its own list once the event ends, so copy it first.
+    const incoming = [...dropped];
     let message = '';
-    const read: Picked[] = [];
-    for (const file of list) {
+    for (const file of incoming) {
+      const full = () => latest.current.length >= maxFiles;
+      const heavy = () => latest.current.reduce((sum, picked) => sum + picked.size, file.size) > maxBytes;
       if (!(file.type in kinds)) { message = `${file.name} is not a PDF or an image. Attach PDF, PNG, JPEG, WebP or GIF files.`; continue; }
-      try { read.push({ name: file.name || 'Pasted image', media_type: file.type as Picked['media_type'], data: await readFile(file), size: file.size }); }
-      catch { message = `${file.name} could not be read. Attach it again.`; }
+      if (full()) { message = `One import takes up to ${maxFiles} files.`; break; }
+      if (heavy()) { message = `${file.name} makes this import larger than 16 MB. Import it separately.`; continue; }
+      let data: string;
+      try { data = await readFile(file); } catch { message = `${file.name} could not be read. Attach it again.`; continue; }
+      if (!open.current) return;
+      if (full()) { message = `One import takes up to ${maxFiles} files.`; break; }
+      if (heavy()) { message = `${file.name} makes this import larger than 16 MB. Import it separately.`; continue; }
+      // Folio sends the name only as a label, so a very long one is shortened.
+      list([...latest.current, { name: (file.name || 'Pasted image').slice(0, 80), media_type: file.type as Picked['media_type'], data, size: file.size }]);
     }
-    // Reading takes time, so the limits are checked against the list as it is now.
-    const next = [...latest.current];
-    for (const file of read) {
-      if (next.length >= maxFiles) { message = `One import takes up to ${maxFiles} files.`; break; }
-      if (next.reduce((sum, picked) => sum + picked.size, file.size) > maxBytes) { message = `${file.name} makes this import larger than 16 MB. Import it separately.`; continue; }
-      next.push(file);
-    }
-    latest.current = next; setFiles(next); setProblem(message);
+    if (open.current) setProblem(message);
   };
   // A paste reaches the import wherever focus is in the dialog.
   const adding = useRef(add); adding.current = add;
-  const choosing = !result && !reading && Boolean(status.key);
   useEffect(() => {
     if (!choosing) return;
     const paste = (event: ClipboardEvent) => { if (event.clipboardData?.files.length) { event.preventDefault(); void adding.current(event.clipboardData.files); } };
@@ -114,7 +122,7 @@ export function ImportDocuments({ api, sheet, status, onKey, onClose }: { api: A
         {files.length > 0 && <ul className="import-files" aria-label="Files to import">{files.map((file, index) => <li key={index}>
           <span className="import-kind" aria-hidden="true">{kinds[file.media_type]}</span>
           <span className="import-file"><span>{file.name}</span><small>{size(file.size)}</small></span>
-          <button type="button" className="icon-button quiet" aria-label={`Remove ${file.name}`} onClick={() => { setFiles(current => current.filter((_, at) => at !== index)); setProblem(''); }}><Close /></button>
+          <button type="button" className="icon-button quiet" aria-label={`Remove ${file.name}`} onClick={() => { list(latest.current.filter((_, at) => at !== index)); setProblem(''); }}><Close /></button>
         </li>)}</ul>}
         <div className="import-add">
           <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-label="Files to import" multiple accept={Object.keys(kinds).join(',')} onChange={event => { void add([...(event.target.files ?? [])]); event.target.value = ''; }} />
