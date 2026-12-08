@@ -134,6 +134,9 @@ type importedOutput struct {
 	Proposals []importedProposal `json:"proposals"`
 }
 
+// claudeHTTP is shared by every import so connections are reused, not leaked.
+var claudeHTTP = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 2 * time.Minute, IdleConnTimeout: 90 * time.Second, MaxIdleConns: 4}}
+
 func (s *server) importAvailable() bool { return len(s.imports.Secret) == 32 }
 
 var errImportOff = domain.Fail(404, "IMPORT_UNAVAILABLE", "Import is not set up on this server")
@@ -212,7 +215,6 @@ func (s *server) importDocuments(w http.ResponseWriter, r *http.Request) {
 	// Uploads and Claude's reading outlast the server's ordinary deadlines.
 	controller := http.NewResponseController(w)
 	_ = controller.SetReadDeadline(time.Now().Add(2 * time.Minute))
-	_ = controller.SetWriteDeadline(time.Now().Add(importTimeout + time.Minute))
 	month := r.PathValue("month")
 	if !domain.ValidMonth(month) {
 		writeError(w, r, domain.Invalid("Invalid monthly sheet month"))
@@ -236,6 +238,8 @@ func (s *server) importDocuments(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// The answer may be written this long after the upload ends.
+	_ = controller.SetWriteDeadline(time.Now().Add(importTimeout + 2*time.Minute))
 	in, err := readJSON[importInput](body)
 	if err != nil {
 		writeError(w, r, err)
@@ -290,15 +294,19 @@ func (s *server) importDocuments(w http.ResponseWriter, r *http.Request) {
 		result.Problems = append(result.Problems, importProblem{Name: "More proposals", Message: "Claude returned more proposals than one import takes. Import the remaining documents separately"})
 		out.Proposals = out.Proposals[:maxImportDrafts]
 	}
+	// Staging has its own time, so an answer that arrived late is not lost.
+	staging, done := context.WithTimeout(r.Context(), time.Minute)
+	defer done()
 	for _, p := range out.Proposals {
-		staged, err := s.stageImported(ctx, month, p)
+		staged, err := s.stageImported(staging, month, p)
 		if err != nil {
 			var de *domain.Error
-			if !errors.As(err, &de) {
+			// A storage failure is not about this proposal; the owner imports again.
+			if !errors.As(err, &de) || de.Status >= 500 {
 				writeError(w, r, err)
 				return
 			}
-			result.Problems = append(result.Problems, importProblem{Name: p.Name, Message: de.Message})
+			result.Problems = append(result.Problems, importProblem{Name: p.Name, Message: ownerMessage(de)})
 			continue
 		}
 		result.Proposals = append(result.Proposals, staged)
@@ -317,7 +325,7 @@ func importBlocks(in importInput) ([]anthropic.BetaContentBlockParamUnion, error
 	blocks := make([]anthropic.BetaContentBlockParamUnion, 0, len(in.Files)+1)
 	for _, file := range in.Files {
 		raw, err := base64.StdEncoding.DecodeString(file.Data)
-		if err != nil || len(raw) == 0 {
+		if err != nil || len(raw) == 0 || len(file.Name) > 255 {
 			return nil, domain.Invalid("A file could not be read. Attach it again")
 		}
 		switch file.MediaType {
@@ -334,7 +342,9 @@ func importBlocks(in importInput) ([]anthropic.BetaContentBlockParamUnion, error
 
 // askClaude makes one request and returns Claude's structured answer.
 func (s *server) askClaude(ctx context.Context, key string, blocks []anthropic.BetaContentBlockParamUnion) (importedOutput, error) {
-	options := []option.RequestOption{option.WithAPIKey(key), option.WithMaxRetries(1)}
+	// The owner's key and files go only where this server is configured to send them:
+	// ANTHROPIC_BASE_URL and other SDK environment settings are ignored.
+	options := []option.RequestOption{option.WithoutEnvironmentDefaults(), option.WithHTTPClient(claudeHTTP), option.WithAPIKey(key), option.WithMaxRetries(1)}
 	if s.imports.BaseURL != "" {
 		options = append(options, option.WithBaseURL(s.imports.BaseURL))
 	}
@@ -383,6 +393,7 @@ func (s *server) askClaude(ctx context.Context, key string, blocks []anthropic.B
 
 func streamMessage(ctx context.Context, client anthropic.Client, params anthropic.BetaMessageNewParams) (anthropic.BetaMessage, error) {
 	stream := client.Beta.Messages.NewStreaming(ctx, params)
+	defer stream.Close()
 	message := anthropic.BetaMessage{}
 	for stream.Next() {
 		if err := message.Accumulate(stream.Current()); err != nil {
@@ -400,6 +411,10 @@ func claudeError(err error) error {
 			return domain.Fail(503, "IMPORT_TIMED_OUT", "Claude took too long to read these files. Nothing was proposed. Import fewer documents at a time")
 		}
 		return domain.Fail(503, "CLAUDE_UNREACHABLE", "Folio could not reach Claude. Nothing was proposed. Import again")
+	}
+	// An error inside a stream that began with 200 carries only its type.
+	if kind := string(apiErr.Type()); kind == "overloaded_error" || kind == "rate_limit_error" {
+		return domain.Fail(503, "CLAUDE_BUSY", "Claude is busy or your key's rate limit was reached. Nothing was proposed. Import again in a minute")
 	}
 	switch apiErr.StatusCode {
 	case 401, 403:
@@ -459,6 +474,17 @@ func (s *server) stageImported(ctx context.Context, month string, p importedProp
 		}
 		return st.CreateMonthlyDraft(current)
 	})
+}
+
+// ownerMessage rewords staging errors that were written for an assistant to read.
+func ownerMessage(e *domain.Error) string {
+	switch {
+	case e.Code == "SOURCE_CONFLICT":
+		return "Folio already has a different proposal from this document. If it is still waiting, reject it, then import again"
+	case strings.Contains(e.Message, "read_monthly_sheet"):
+		return "You can have at most 100 categories. Remove one you do not use, then import again"
+	}
+	return e.Message
 }
 
 func importedMoney(field, value string) (domain.Money, error) {

@@ -28,10 +28,11 @@ type ImportStatus struct {
 	Key       *ClaudeKeyStatus `json:"key"`
 }
 
-// CleanClaudeKey trims a pasted key and rejects text that cannot be one.
+// CleanClaudeKey trims a pasted key and rejects text that cannot be one. A key is
+// printable ASCII; an invisible character from a paste could not be sent.
 func CleanClaudeKey(key string) (string, error) {
 	key = strings.TrimSpace(key)
-	if !strings.HasPrefix(key, "sk-ant-") || len(key) < 20 || len(key) > 400 || strings.ContainsAny(key, " \t\r\n") {
+	if !strings.HasPrefix(key, "sk-ant-") || len(key) < 20 || len(key) > 400 || strings.IndexFunc(key, func(r rune) bool { return r < 0x21 || r > 0x7e }) >= 0 {
 		return "", Invalid("Paste a Claude API key. It starts with sk-ant-")
 	}
 	return key, nil

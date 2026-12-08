@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ApiError, errorMessage, type ApiClient, type S } from '../lib/api';
+import { ApiError, errorMessage, isUncertain, type ApiClient, type S } from '../lib/api';
 import { formatMoney, formatMonth } from '../lib/money';
 import { Dialog } from '../components/Dialog';
 import { Close, Plus } from '../components/icons';
@@ -37,25 +37,44 @@ export function ImportDocuments({ api, sheet, status, onKey, onClose }: { api: A
   const [error, setError] = useState<unknown>();
   const [result, setResult] = useState<S['ImportResult']>();
   useEffect(() => () => reading?.abort(), [reading]);
+  const latest = useRef(files); latest.current = files;
   const add = async (list: Iterable<File>) => {
-    const next = [...files];
     let message = '';
+    const read: Picked[] = [];
     for (const file of list) {
       if (!(file.type in kinds)) { message = `${file.name} is not a PDF or an image. Attach PDF, PNG, JPEG, WebP or GIF files.`; continue; }
-      if (next.length >= maxFiles) { message = `One import takes up to ${maxFiles} files.`; break; }
-      if (next.reduce((sum, picked) => sum + picked.size, file.size) > maxBytes) { message = `${file.name} makes this import larger than 16 MB. Import it separately.`; continue; }
-      try { next.push({ name: file.name || 'Pasted image', media_type: file.type as Picked['media_type'], data: await readFile(file), size: file.size }); }
+      try { read.push({ name: file.name || 'Pasted image', media_type: file.type as Picked['media_type'], data: await readFile(file), size: file.size }); }
       catch { message = `${file.name} could not be read. Attach it again.`; }
     }
-    setFiles(next); setProblem(message);
+    // Reading takes time, so the limits are checked against the list as it is now.
+    const next = [...latest.current];
+    for (const file of read) {
+      if (next.length >= maxFiles) { message = `One import takes up to ${maxFiles} files.`; break; }
+      if (next.reduce((sum, picked) => sum + picked.size, file.size) > maxBytes) { message = `${file.name} makes this import larger than 16 MB. Import it separately.`; continue; }
+      next.push(file);
+    }
+    latest.current = next; setFiles(next); setProblem(message);
   };
+  // A paste reaches the import wherever focus is in the dialog.
+  const adding = useRef(add); adding.current = add;
+  const choosing = !result && !reading && Boolean(status.key);
+  useEffect(() => {
+    if (!choosing) return;
+    const paste = (event: ClipboardEvent) => { if (event.clipboardData?.files.length) { event.preventDefault(); void adding.current(event.clipboardData.files); } };
+    document.addEventListener('paste', paste);
+    return () => document.removeEventListener('paste', paste);
+  }, [choosing]);
   const run = async () => {
     const cancel = new AbortController();
     setReading(cancel); setError(undefined);
     try {
       const imported = await api.importDocuments(sheet.month, { note, files: files.map(({ name, media_type, data }) => ({ name, media_type, data })) }, cancel.signal);
       if (!cancel.signal.aborted) setResult(imported);
-    } catch (failure) { if (!cancel.signal.aborted) setError(failure); }
+    } catch (failure) {
+      if (!cancel.signal.aborted) setError(failure);
+      // The saved key may have changed somewhere else, such as another tab.
+      if (failure instanceof ApiError && (failure.code === 'CLAUDE_KEY_MISSING' || failure.code === 'IMPORT_UNAVAILABLE')) void client.invalidateQueries({ queryKey: importStatusKey });
+    }
     finally {
       // Proposals may have been staged even when the answer was lost.
       void client.invalidateQueries({ queryKey: ['monthly-drafts', sheet.month] });
@@ -65,17 +84,19 @@ export function ImportDocuments({ api, sheet, status, onKey, onClose }: { api: A
   const money = (value: string | null) => formatMoney(value, sheet.currency, sheet.currency_exponent);
   const title = `Import into ${formatMonth(sheet.month)}`;
   if (result) {
-    const fresh = result.proposals.filter(proposal => proposal.outcome === 'created').length;
-    return <Dialog title={result.proposals.length ? `${count(result.proposals.length, 'proposal')} waiting` : 'Nothing to propose'} subtitle={`Imported from ${count(files.length, 'file')}${note.trim() ? ', with your note' : ''}.`} onClose={onClose}>
+    // Claude can return one proposal twice, and a proposal the owner already settled is not waiting.
+    const waiting = new Set(result.proposals.filter(proposal => proposal.draft.state === 'pending').map(proposal => proposal.draft.id)).size;
+    const heading = waiting ? `${count(waiting, 'proposal')} waiting` : result.proposals.length ? 'Already imported' : result.problems.length ? 'Nothing was proposed' : 'Nothing to propose';
+    return <Dialog title={heading} subtitle={`Imported from ${count(files.length, 'file')}${note.trim() ? ', with your note' : ''}.`} onClose={onClose}>
       <div className="import-result">
         {result.summary && <figure className="draft-evidence"><blockquote>{result.summary}</blockquote><figcaption>Claude's summary</figcaption></figure>}
-        {result.proposals.length > 0 && <ul className="draft-list import-proposals">{result.proposals.map(({ outcome, draft }) => <li key={draft.id}>
+        {result.proposals.length > 0 && <ul className="draft-list import-proposals">{result.proposals.map(({ outcome, draft }, index) => <li key={index}>
           <span className="draft-main"><span className="draft-name">{draft.name}</span><small>{outcome === 'already_proposed' ? draft.state === 'pending' ? 'Already waiting for your review. Folio added nothing.' : `You ${draft.state} this proposal before. Folio added nothing.` : draft.explanations.length ? `${count(draft.explanations.length, 'explanation')}${draft.amendment ? ', for an item you already entered' : ''}` : draft.amendment ? 'A change to an item you already entered' : 'No explanations'}</small></span>
           <span className="draft-amount">{money(draft.amount_minor)}</span>
         </li>)}</ul>}
         {result.problems.map((item, index) => <div className="notice is-error" role="alert" key={index}><p><strong>{item.name ? `${item.name} was not proposed` : 'One proposal was left out'}</strong><br />{item.message.replace(/[.!?]?$/, '.')}</p></div>)}
       </div>
-      <div className="dialog-footer"><p className="dialog-footer-note">{fresh > 0 ? 'Nothing on the sheet has changed. Review each proposal under Pending proposals.' : 'Nothing on the sheet has changed.'}</p><button type="button" className="primary" onClick={onClose}>Done</button></div>
+      <div className="dialog-footer"><p className="dialog-footer-note">{waiting > 0 ? 'Nothing on the sheet has changed. Review each proposal under Pending proposals.' : 'Nothing on the sheet has changed.'}</p><button type="button" className="primary" onClick={onClose}>Done</button></div>
     </Dialog>;
   }
   if (!status.key) return <Dialog title={title} subtitle="Claude reads your files and Folio stages a proposal for each item. Totals change only when you accept one." onClose={onClose}>
@@ -83,17 +104,17 @@ export function ImportDocuments({ api, sheet, status, onKey, onClose }: { api: A
     <div className="dialog-footer"><button type="button" className="quiet" onClick={onClose}>Cancel</button><button type="button" className="primary" onClick={onKey}>Add Claude API key</button></div>
   </Dialog>;
   if (reading) return <Dialog title={`Reading ${count(files.length, 'file')}`} subtitle="Claude is reading your files. A long statement can take a few minutes." onClose={onClose} locked>
-    <ul className="import-reading" role="status">{files.map((file, index) => <li key={index}><span>{file.name}</span><small>Reading…</small></li>)}</ul>
+    <div role="status"><ul className="import-reading">{files.map((file, index) => <li key={index}><span>{file.name}</span><small>Reading…</small></li>)}</ul></div>
     <div className="dialog-footer"><p className="dialog-footer-note">Keep Folio open until this finishes.</p><button type="button" className="quiet" onClick={() => reading.abort()}>Cancel import</button></div>
   </Dialog>;
   const rejected = error instanceof ApiError && (error.code === 'CLAUDE_KEY_REJECTED' || error.code === 'CLAUDE_KEY_UNREADABLE' || error.code === 'CLAUDE_KEY_MISSING');
   return <Dialog title={title} subtitle="Claude reads your files and Folio stages a proposal for each item. Totals change only when you accept one." onClose={onClose}>
-    <form className="import-form" onSubmit={event => { event.preventDefault(); if (files.length) void run(); }} onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); void add(event.clipboardData.files); } }}>
+    <form className="import-form" onSubmit={event => { event.preventDefault(); if (files.length) void run(); }}>
       <div className="import-drop" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); void add(event.dataTransfer.files); }}>
         {files.length > 0 && <ul className="import-files" aria-label="Files to import">{files.map((file, index) => <li key={index}>
           <span className="import-kind" aria-hidden="true">{kinds[file.media_type]}</span>
           <span className="import-file"><span>{file.name}</span><small>{size(file.size)}</small></span>
-          <button type="button" className="icon-button quiet" aria-label={`Remove ${file.name}`} onClick={() => { setFiles(files.filter((_, at) => at !== index)); setProblem(''); }}><Close /></button>
+          <button type="button" className="icon-button quiet" aria-label={`Remove ${file.name}`} onClick={() => { setFiles(current => current.filter((_, at) => at !== index)); setProblem(''); }}><Close /></button>
         </li>)}</ul>}
         <div className="import-add">
           <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-label="Files to import" multiple accept={Object.keys(kinds).join(',')} onChange={event => { void add([...(event.target.files ?? [])]); event.target.value = ''; }} />
@@ -122,14 +143,20 @@ export function ClaudeKey({ api, status, onSaved, onClose }: { api: ApiClient; s
   const send = async (path: string, body: unknown, method: 'PUT' | 'POST', done?: () => void) => {
     setBusy(true); setError(undefined);
     try { client.setQueryData(importStatusKey, await api.command<'ImportStatus'>(path, body, { method }).run()); setKey(''); setReplacing(false); done?.(); }
-    catch (failure) { setError(failure); }
+    catch (failure) {
+      setError(failure);
+      // A save or removal that may have happened shows as it is on the server.
+      if (isUncertain(failure)) void client.invalidateQueries({ queryKey: importStatusKey });
+    }
     finally { setBusy(false); }
   };
+  // Moving between the saved key and the form starts clean: no typed key and no old message.
+  const show = (form: boolean) => { setReplacing(form); setKey(''); setError(undefined); };
   const failed = error != null && <p className="notice is-error" role="alert">{sentence(error)}</p>;
   if (status.key && !replacing) return <Dialog title="Claude API key" subtitle="Folio uses your key to read the files you import. Anthropic bills each import to your account." onClose={onClose} locked={busy}>
     <dl className="import-key"><div><dt>Key</dt><dd>Ends in {status.key.last4}</dd></div><div><dt>Saved</dt><dd>{new Date(status.key.added_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</dd></div></dl>
     {failed}
-    <div className="dialog-footer"><button type="button" className="text-button danger import-remove" disabled={busy} onClick={() => void send('/import/key/remove', {}, 'POST')}>Remove key</button><button type="button" className="quiet" disabled={busy} onClick={() => setReplacing(true)}>Replace key</button><button type="button" className="primary" disabled={busy} onClick={onClose}>Done</button></div>
+    <div className="dialog-footer"><button type="button" className="text-button danger import-remove" disabled={busy} onClick={() => void send('/import/key/remove', {}, 'POST')}>Remove key</button><button type="button" className="quiet" disabled={busy} onClick={() => show(true)}>Replace key</button><button type="button" className="primary" disabled={busy} onClick={onClose}>Done</button></div>
   </Dialog>;
   return <Dialog title="Claude API key" subtitle="Folio uses your key to read the files you import. Anthropic bills each import to your account." onClose={onClose} locked={busy}>
     <form className="import-form" onSubmit={event => { event.preventDefault(); void send('/import/key', { api_key: key }, 'PUT', onSaved); }}>
@@ -138,7 +165,7 @@ export function ClaudeKey({ api, status, onSaved, onClose }: { api: ApiClient; s
         <small>Folio encrypts the key and never shows it again. You can replace or remove it at any time.</small></div>
       <p className="import-tip">Make a key only for Folio and give it a monthly spend limit in the Claude Console. A leaked key can then cost no more than that limit.</p>
       {failed}
-      <div className="dialog-footer"><button type="button" className="quiet" disabled={busy} onClick={() => status.key ? setReplacing(false) : onClose()}>Cancel</button><button className="primary" disabled={busy || !key.trim()}>Save key</button></div>
+      <div className="dialog-footer"><button type="button" className="quiet" disabled={busy} onClick={() => status.key ? show(false) : onClose()}>Cancel</button><button className="primary" disabled={busy || !key.trim()}>Save key</button></div>
     </form>
   </Dialog>;
 }

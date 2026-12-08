@@ -25,6 +25,11 @@ test('the owner adds a Claude API key, imports a statement and accepts the propo
   await dialog.getByLabel('Files to import', { exact: true }).first().setInputFiles([statement, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') }]);
   await expect(dialog.getByRole('alert')).toContainText('notes.txt is not a PDF or an image');
   await expect(dialog.getByRole('list', { name: 'Files to import' }).getByRole('listitem')).toHaveCount(1);
+  // A pasted screenshot is taken wherever focus is in the dialog.
+  await dialog.getByRole('button', { name: 'Close', exact: true }).focus();
+  await page.evaluate(() => { const data = new DataTransfer(); data.items.add(new File(['synthetic'], 'Pasted.png', { type: 'image/png' })); document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); });
+  await expect(dialog.getByRole('list', { name: 'Files to import' }).getByRole('listitem')).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Remove Pasted.png', exact: true }).click();
   await dialog.getByLabel('Note for Claude (optional)', { exact: true }).fill('slow');
   await noHorizontalOverflow(page);
   await dialog.getByRole('button', { name: 'Import 1 file', exact: true }).click();
@@ -51,6 +56,7 @@ test('the owner adds a Claude API key, imports a statement and accepts the propo
   await page.getByRole('banner').getByRole('button', { name: 'Import', exact: true }).click();
   await dialog.getByLabel('Files to import', { exact: true }).first().setInputFiles(statement);
   await dialog.getByRole('button', { name: 'Import 1 file', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'Already imported', exact: true })).toBeVisible();
   await expect(dialog.getByText('You accepted this proposal before. Folio added nothing.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(pending.getByRole('button', { name: /^Review/ })).toHaveCount(0);
@@ -82,6 +88,14 @@ test('a failed import says what to do, and the key can be replaced or removed', 
   await dialog.getByRole('button', { name: 'Replace key', exact: true }).click();
   await expect(dialog.getByText('Ends in abcd')).toBeVisible();
   await dialog.getByRole('button', { name: 'Replace key', exact: true }).click();
+  // Leaving the form drops what was typed and any message.
+  await dialog.getByLabel('API key', { exact: true }).fill('not a key');
+  await dialog.getByRole('button', { name: 'Save key', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Replace key', exact: true }).click();
+  await expect(dialog.getByLabel('API key', { exact: true })).toHaveValue('');
   await dialog.getByLabel('API key', { exact: true }).fill('sk-ant-synthetic-test-key-0000000000-wxyz');
   await dialog.getByRole('button', { name: 'Save key', exact: true }).click();
   await expect(dialog.getByText('Uses your Claude API key ending wxyz.')).toBeVisible();

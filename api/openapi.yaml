@@ -8913,7 +8913,7 @@
             }
           },
           "413": {
-            "description": "Request body exceeds 1 MiB",
+            "description": "Request body exceeds 24 MiB, or the files are too large for Claude",
             "headers": {
               "X-Request-ID": {
                 "description": "Request correlation identifier.",

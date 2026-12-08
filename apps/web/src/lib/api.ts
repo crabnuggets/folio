@@ -78,7 +78,7 @@ export class ApiClient {
   /** Claude reads the files in one long request. It is not replayed: importing the same
    * documents again reports the proposals that already exist. */
   importDocuments(month: string, input: S['ImportInput'], cancel: AbortSignal): Promise<S['ImportResult']> {
-    return this.request(`/monthly-sheets/${month}/import`, { method: 'POST', body: JSON.stringify(input) }, 6 * 60 * 1000, cancel);
+    return this.request(`/monthly-sheets/${month}/import`, { method: 'POST', body: JSON.stringify(input) }, 9 * 60 * 1000, cancel);
   }
 
   async list<K extends keyof S>(path: string): Promise<S[K][]> {

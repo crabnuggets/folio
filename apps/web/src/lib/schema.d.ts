@@ -5550,7 +5550,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Request body exceeds 1 MiB */
+            /** @description Request body exceeds 24 MiB, or the files are too large for Claude */
             413: {
                 headers: {
                     /** @description Request correlation identifier. */

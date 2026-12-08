@@ -194,6 +194,7 @@ operation("/import", "get", "getImportStatus", "ImportStatus")
 operation("/import/key", "put", "saveClaudeKey", "ImportStatus", "ClaudeKeyInput")
 operation("/import/key/remove", "post", "removeClaudeKey", "ImportStatus", "EmptyInput")
 operation("/monthly-sheets/{month}/import", "post", "importDocuments", "ImportResult", "ImportInput", summary="Read the owner's files with their Claude API key and stage pending proposals. The body may be up to 24 MiB. Not replayed: the same documents again report already_proposed.")
+PATHS["/monthly-sheets/{month}/import"]["post"]["responses"]["413"]["description"] = "Request body exceeds 24 MiB, or the files are too large for Claude"
 PATHS["/monthly-sheets/{month}/import"]["post"]["parameters"] = [p for p in PATHS["/monthly-sheets/{month}/import"]["post"]["parameters"] if "$ref" not in p]
 operation("/monthly-item-suggestions", "get", "suggestMonthlyItems", "MonthlyItemSuggestions")
 PATHS["/monthly-item-suggestions"]["get"]["parameters"] = [{"name": "month", "in": "query", "required": True, "schema": MONTH}, {"name": "section_id", "in": "query", "required": True, "schema": ID}, {"name": "q", "in": "query", "schema": S}]

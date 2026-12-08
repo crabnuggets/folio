@@ -171,6 +171,7 @@ func TestClaudeKeyIsSavedSealedAndNeverReturned(t *testing.T) {
 	h := importHarness(t, nil, syntheticSecret)
 	assertError(t, h.request(t, http.MethodPut, "/api/v1/import/key", map[string]any{"api_key": "not a key"}, domain.NewID(), ""), 422, "VALIDATION_FAILED")
 	assertError(t, h.request(t, http.MethodPut, "/api/v1/import/key", map[string]any{}, domain.NewID(), ""), 400, "MALFORMED_JSON")
+	assertError(t, h.request(t, http.MethodPut, "/api/v1/import/key", map[string]any{"api_key": syntheticClaudeKey + "​"}, domain.NewID(), ""), 422, "VALIDATION_FAILED")
 	assertError(t, h.request(t, http.MethodPost, monthlyPath+"/import", importBody(""), "", ""), 409, "CLAUDE_KEY_MISSING")
 	saveKey(t, h)
 	for _, path := range []string{"/api/v1/import", "/api/v1/exports", "/api/v1/audit-events"} {
@@ -315,6 +316,7 @@ func TestImportFailuresTellTheOwnerWhatToDo(t *testing.T) {
 		"wrong type": importBody("", map[string]any{"name": "a.txt", "media_type": "text/plain", "data": "YQ=="}),
 		"not base64": importBody("", map[string]any{"name": "a.png", "media_type": "image/png", "data": "***"}),
 		"long note":  importBody(strings.Repeat("n", 2001)),
+		"long name":  importBody("", map[string]any{"name": strings.Repeat("n", 256), "media_type": "image/png", "data": "YQ=="}),
 	} {
 		if response := h.request(t, http.MethodPost, monthlyPath+"/import", body, "", ""); response.status != 422 {
 			t.Fatalf("%s: status=%d %s", name, response.status, response.body)
