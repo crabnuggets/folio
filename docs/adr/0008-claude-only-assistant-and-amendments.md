@@ -1,6 +1,6 @@
 # ADR 0008: Make Claude over MCP the only assistant path, and let proposals amend entered items
 
-Status: Accepted by the user, 2026-11-15. Extends ADR 0007.
+Status: Accepted by the user, 2026-11-15. Extends ADR 0007. [ADR 0012](0012-import-with-the-owners-claude-key.md) supersedes the consequence that uploads happen only in Claude.
 
 ## Context
 

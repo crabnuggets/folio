@@ -82,3 +82,27 @@ func TestConfigurationSafety(t *testing.T) {
 		t.Fatal("production accepted unverifiable TLS")
 	}
 }
+
+func TestClaudeKeySecretIsOptionalAndMustBe32Bytes(t *testing.T) {
+	base := map[string]string{"APP_ENV": "development", "AUTH_MODE": "dev", "DEV_AUTH_TOKEN": strings.Repeat("x", 32), "OWNER_ID": "11111111-1111-4111-8111-111111111111", "DATABASE_URL": "postgres://folio:local@localhost:5432/folio?sslmode=disable"}
+	load := func(secret string) (Config, error) {
+		return FromEnv(func(k string) string {
+			if k == "CLAUDE_KEY_SECRET" {
+				return secret
+			}
+			return base[k]
+		})
+	}
+	if cfg, err := load(""); err != nil || cfg.ClaudeKeySecret != nil {
+		t.Fatalf("an unset secret must leave the import off: %v", err)
+	}
+	// A synthetic secret: 32 bytes of the letter A.
+	if cfg, err := load("QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE="); err != nil || len(cfg.ClaudeKeySecret) != 32 {
+		t.Fatalf("a 32-byte secret was refused: %v", err)
+	}
+	for _, bad := range []string{"not base64", "QUFBQQ=="} {
+		if _, err := load(bad); err == nil {
+			t.Fatalf("secret %q was accepted", bad)
+		}
+	}
+}

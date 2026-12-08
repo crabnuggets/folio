@@ -20,6 +20,9 @@ var requiredFields = map[string][]string{
 	"SettingsInput":        {"currency", "timezone"},
 	"MonthlyDraftEdit":     {"section_id", "name", "amount_minor", "note"},
 	"MonthlyDraftAccept":   {"sheet_version"},
+	"ClaudeKeyInput":       {"api_key"},
+	"importInput":          {"files"},
+	"importFile":           {"name", "media_type", "data"},
 }
 
 // validateRequired recursively checks registered required fields and rejects null

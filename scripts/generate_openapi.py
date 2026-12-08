@@ -110,6 +110,14 @@ add("MonthlyDraftEdit", {**{key:draft_fields[key] for key in draft_edit}, "expla
 add("MonthlyDraftAccept", {"sheet_version":VERSION})
 for name in ["MonthlyDraft", "Audit"]:
     add(name + "Page", {"items": array(ref(name)), "next_cursor": nullable(ID)})
+add("ClaudeKeyInput", {"api_key": {"type": "string", "minLength": 1, "maxLength": 400, "description": "The owner's own Claude API key. Stored sealed and never returned."}})
+add("ClaudeKeyStatus", {"last4": S, "added_at": INSTANT}, description="What the owner sees of a saved Claude API key.")
+add("ImportStatus", {"available": {**BOOL, "description": "False when this server has no CLAUDE_KEY_SECRET, so it cannot keep a key or import."}, "key": nullable(ref("ClaudeKeyStatus"))})
+add("ImportFile", {"name": {"type": "string", "maxLength": 255}, "media_type": {"type": "string", "enum": ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"]}, "data": {"type": "string", "description": "The file's bytes in standard base64."}})
+add("ImportInput", {"note": {"type": "string", "maxLength": 2000, "description": "What the owner tells Claude about these files."}, "files": {**array(ref("ImportFile")), "minItems": 1, "maxItems": 5}}, ["files"])
+add("ImportedProposal", {"outcome": {"type": "string", "enum": ["created", "already_proposed"]}, "draft": ref("MonthlyDraft")})
+add("ImportProblem", {"name": S, "message": S}, description="A proposal Claude returned that Folio could not stage.")
+add("ImportResult", {"summary": {**S, "description": "Claude's own account of what it proposed and skipped."}, "proposals": array(ref("ImportedProposal")), "problems": array(ref("ImportProblem"))}, description="Pending proposals staged from the owner's files. Nothing on the sheet changes until the owner accepts one.")
 add("State", {"settings":ref("Settings"),"monthly_sheet":ref("MonthlySheetState"),"monthly_drafts":{"type":"object","additionalProperties":ref("MonthlyDraft")},"audit_events":array(ref("Audit"))})
 add("Export", {"schema_version":{"type":"integer","const":2},"exported_at":INSTANT,"state":ref("State")}, description="Monthly sheets, proposal history, and audit. Private provider state and retired aggregate fields are excluded.")
 
@@ -182,6 +190,11 @@ operation("/monthly-sheets/{month}/sections/{id}", "put", "renameMonthlySection"
 operation("/monthly-sheets/{month}/categories", "post", "createMonthlyCategory", "MonthlySheet", "MonthlyCategoryInput", version=True)
 operation("/monthly-sheets/{month}/categories/{id}", "put", "renameMonthlyCategory", "MonthlySheet", "MonthlyCategoryInput", version=True)
 operation("/monthly-sheets/{month}/categories/{id}/remove", "post", "removeMonthlyCategory", "MonthlySheet", "EmptyInput", version=True)
+operation("/import", "get", "getImportStatus", "ImportStatus")
+operation("/import/key", "put", "saveClaudeKey", "ImportStatus", "ClaudeKeyInput")
+operation("/import/key/remove", "post", "removeClaudeKey", "ImportStatus", "EmptyInput")
+operation("/monthly-sheets/{month}/import", "post", "importDocuments", "ImportResult", "ImportInput", summary="Read the owner's files with their Claude API key and stage pending proposals. The body may be up to 24 MiB. Not replayed: the same documents again report already_proposed.")
+PATHS["/monthly-sheets/{month}/import"]["post"]["parameters"] = [p for p in PATHS["/monthly-sheets/{month}/import"]["post"]["parameters"] if "$ref" not in p]
 operation("/monthly-item-suggestions", "get", "suggestMonthlyItems", "MonthlyItemSuggestions")
 PATHS["/monthly-item-suggestions"]["get"]["parameters"] = [{"name": "month", "in": "query", "required": True, "schema": MONTH}, {"name": "section_id", "in": "query", "required": True, "schema": ID}, {"name": "q", "in": "query", "schema": S}]
 for name in ["healthz", "readyz"]:

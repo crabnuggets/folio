@@ -122,3 +122,21 @@ describe('complete list pagination', () => {
     expect(transport).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('importing documents', () => {
+  it('waits longer than an ordinary request, sends no retry key, and stops when cancelled', async () => {
+    vi.useFakeTimers();
+    const transport = vi.fn<typeof fetch>((_, init) => new Promise((_, reject) => init!.signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
+    const api = new ApiClient(transport, 25000); api.setToken('owner');
+    const cancel = new AbortController();
+    const pending = api.importDocuments('2026-10', { note: '', files: [{ name: 'a.png', media_type: 'image/png', data: 'YQ==' }] }, cancel.signal);
+    const settled = vi.fn(); pending.catch(settled);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(settled).not.toHaveBeenCalled();
+    cancel.abort();
+    await expect(pending).rejects.toBeInstanceOf(UncertainError);
+    const [path, init] = transport.mock.calls[0];
+    expect(path).toBe('/api/v1/monthly-sheets/2026-10/import');
+    expect(new Headers(init?.headers).has('Idempotency-Key')).toBe(false);
+  });
+});

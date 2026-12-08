@@ -46,7 +46,7 @@ func run() error {
 		return err
 	}
 	defer db.Close()
-	handler, err := httpapi.NewWithWebDistDir(db, cfg.OwnerID, middleware, cfg.WebDistDir, cfg.BrowserAuth)
+	handler, err := httpapi.NewWithWebDistDir(db, cfg.OwnerID, middleware, cfg.WebDistDir, cfg.BrowserAuth, httpapi.WithImport(httpapi.ImportConfig{Secret: cfg.ClaudeKeySecret}))
 	if err != nil {
 		return err
 	}

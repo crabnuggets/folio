@@ -19,6 +19,9 @@ Coverage runs on desktop and touch phone projects:
 
 - categories.spec.ts chooses a category on an item and on an explanation, checks
   the month by category, and adds, renames, removes and restores a category.
+- import.spec.ts saves a Claude API key, imports a statement through a stand-in
+  Claude API inside the test server, accepts the proposal, and checks failures and
+  key removal. No test uses a real key or calls the real API.
 - worked-month.spec.ts enters a complete month and checks Go totals and export,
   recurring blank rows, usual amounts, explicit zero, skip, Undo and stop.
 - financial.spec.ts reuses saved history with keyboard or touch, retains typed

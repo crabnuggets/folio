@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"net/url"
 	"os"
@@ -20,6 +21,8 @@ type Config struct {
 	BrowserAuth auth.BrowserConfig
 	MCPOrigin   string
 	MCPClientID string
+	// ClaudeKeySecret seals the owner's Claude API key. Empty turns the import off.
+	ClaudeKeySecret []byte
 }
 
 // Load reads configuration from process environment variables, returning FromEnv errors.
@@ -98,5 +101,12 @@ func FromEnv(get func(string) string) (Config, error) {
 		}
 		browser.MCPClientID = mcpClient
 	}
-	return Config{Address: ":" + port, DatabaseURL: databaseURL, OwnerID: owner, WebDistDir: webDistDir, Auth: a, BrowserAuth: browser, MCPOrigin: mcpOrigin, MCPClientID: mcpClient}, nil
+	var secret []byte
+	if raw := get("CLAUDE_KEY_SECRET"); raw != "" {
+		secret, err = base64.StdEncoding.DecodeString(raw)
+		if err != nil || len(secret) != 32 {
+			return Config{}, errors.New("CLAUDE_KEY_SECRET must be 32 random bytes in base64")
+		}
+	}
+	return Config{Address: ":" + port, DatabaseURL: databaseURL, OwnerID: owner, WebDistDir: webDistDir, Auth: a, BrowserAuth: browser, MCPOrigin: mcpOrigin, MCPClientID: mcpClient, ClaudeKeySecret: secret}, nil
 }

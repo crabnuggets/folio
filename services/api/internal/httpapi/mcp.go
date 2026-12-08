@@ -64,6 +64,55 @@ type stagedDraft struct {
 	Draft   domain.MonthlyDraft `json:"draft"`
 }
 
+// draftRequest identifies an amount proposal call for retry replay.
+type draftRequest struct {
+	Input  domain.MonthlyDraftInput `json:"input"`
+	ItemID string                   `json:"item_id"`
+}
+
+// stageDraft persists a proposal. The owner lock and source identity provide durable
+// deduplication even when clients retry under a new JSON-RPC request ID or
+// reconnect after a restart. A nil request skips the durable replay record:
+// a recurring item change deduplicates against pending proposals only, so the
+// same request after a rejection creates a new proposal.
+func stageDraft(ctx context.Context, db store.Store, owner string, request any, create func(*domain.State) (domain.MonthlyDraft, bool, error)) (stagedDraft, error) {
+	key := domain.NewID()
+	digest := key
+	if request != nil {
+		body, _ := json.Marshal(request)
+		hash := sha256.Sum256(body)
+		key = fmt.Sprintf("%x-%x-%x-%x-%x", hash[0:4], hash[4:6], hash[6:8], hash[8:10], hash[10:16])
+		digest = hex.EncodeToString(hash[:])
+	}
+	result, replay, err := db.Execute(ctx, owner, key, digest, func(st *domain.State) (store.Result, error) {
+		d, existing, err := create(st)
+		if err != nil {
+			return store.Result{}, err
+		}
+		outcome := "created"
+		if existing {
+			outcome = "already_proposed"
+		}
+		return store.JSON(201, stagedDraft{Outcome: outcome, Draft: d}, d.Version)
+	})
+	if err != nil {
+		return stagedDraft{}, err
+	}
+	var staged stagedDraft
+	if err = json.Unmarshal(result.Body, &staged); err != nil {
+		return stagedDraft{}, err
+	}
+	if replay {
+		// A replayed response is from the first call; report the proposal as it is now.
+		st, err := db.Read(ctx, owner)
+		if err != nil {
+			return stagedDraft{}, err
+		}
+		staged = stagedDraft{Outcome: "already_proposed", Draft: st.MonthlyDrafts[staged.Draft.ID]}
+	}
+	return staged, nil
+}
+
 func sortedDraftIDs(drafts map[string]domain.MonthlyDraft) []string {
 	ids := make([]string, 0, len(drafts))
 	for id := range drafts {
@@ -206,52 +255,12 @@ func WithMCP(next http.Handler, db store.Store, owner, origin, clientID string, 
 		}
 		return &names
 	}
-	// stage persists a proposal. The owner lock and source identity provide durable
-	// deduplication even when clients retry under a new JSON-RPC request ID or
-	// reconnect after a restart. A nil request skips the durable replay record:
-	// a recurring item change deduplicates against pending proposals only, so the
-	// same request after a rejection creates a new proposal.
 	stage := func(ctx context.Context, request any, create func(*domain.State) (domain.MonthlyDraft, bool, error)) (*mcp.CallToolResult, any, error) {
-		key := domain.NewID()
-		digest := key
-		if request != nil {
-			body, _ := json.Marshal(request)
-			hash := sha256.Sum256(body)
-			key = fmt.Sprintf("%x-%x-%x-%x-%x", hash[0:4], hash[4:6], hash[6:8], hash[8:10], hash[10:16])
-			digest = hex.EncodeToString(hash[:])
-		}
-		result, replay, err := db.Execute(ctx, owner, key, digest, func(st *domain.State) (store.Result, error) {
-			d, existing, err := create(st)
-			if err != nil {
-				return store.Result{}, err
-			}
-			outcome := "created"
-			if existing {
-				outcome = "already_proposed"
-			}
-			return store.JSON(201, stagedDraft{Outcome: outcome, Draft: d}, d.Version)
-		})
+		staged, err := stageDraft(ctx, db, owner, request, create)
 		if err != nil {
 			return nil, nil, err
 		}
-		var staged stagedDraft
-		if err = json.Unmarshal(result.Body, &staged); err != nil {
-			return nil, nil, err
-		}
-		if replay {
-			// A replayed response is from the first call; report the proposal as it is now.
-			st, err := db.Read(ctx, owner)
-			if err != nil {
-				return nil, nil, err
-			}
-			staged = stagedDraft{Outcome: "already_proposed", Draft: st.MonthlyDrafts[staged.Draft.ID]}
-		}
 		return nil, staged, nil
-	}
-	// draftRequest identifies an amount proposal call for retry replay.
-	type draftRequest struct {
-		Input  domain.MonthlyDraftInput `json:"input"`
-		ItemID string                   `json:"item_id"`
 	}
 	writes := &mcp.ToolAnnotations{DestructiveHint: &closed, IdempotentHint: true, OpenWorldHint: &closed}
 	mcp.AddTool(protocol, &mcp.Tool{Name: "create_monthly_item_draft", Description: "Propose one monthly amount for a blank or new item, or a new monthly recurring item, for human review in Folio. This only creates a persisted pending draft; nothing changes until the owner accepts. With repeat_monthly, the new item appears blank on every later monthly sheet, with an optional usual amount, and amount_minor may be omitted to add it blank this month. For an item that already has an amount, use propose_monthly_item_amendment; to change an existing item's recurrence, use propose_recurring_item_change. The result's outcome is created, or already_proposed when this source_id and external_id were proposed before for the same item, amount, explanations and recurrence. The returned draft's state then shows whether the owner accepted or rejected it; tell the owner instead of proposing again. The same identity with a different proposal fails and names the existing proposal. Never claims acceptance or payment.", Annotations: writes}, func(ctx context.Context, _ *mcp.CallToolRequest, in proposalInput) (*mcp.CallToolResult, any, error) {
