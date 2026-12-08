@@ -10,10 +10,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 const section = '00000000-0000-4000-8000-000000000004';
-const sheet: S['MonthlySheet'] = { month: '2026-11', version: 1, currency: 'SGD', currency_exponent: 2, currency_locked: false, undo_token: null, money_in_minor: '0', money_out_minor: '0', remainder_minor: '0', missing_count: 0, sections: [{ id: section, name: 'Credit cards', direction: 'out', amount_label: 'Bill amount', total_minor: '0', missing_count: 0, items: [] }] };
+const defaultSheet: S['MonthlySheet'] = { month: '2026-11', version: 1, currency: 'SGD', currency_exponent: 2, currency_locked: false, undo_token: null, money_in_minor: '0', money_out_minor: '0', remainder_minor: '0', missing_count: 0, categories: [], sections: [{ id: section, name: 'Credit cards', direction: 'out', amount_label: 'Bill amount', total_minor: '0', missing_count: 0, items: [] }] };
+const sheet = defaultSheet;
 const draft: S['MonthlyDraft'] = { id: '11111111-1111-4111-8111-111111111111', version: 1, created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', month: sheet.month, section_id: section, name: 'Sample card', amount_minor: '1250', note: 'Proposed bill', evidence: 'Synthetic statement page 1', source_id: 'test:statement', external_id: 'one', sheet_version: 1, amendment: null, recurrence_change: null, repeat_monthly: false, usual_amount_minor: null, state: 'pending', accepted_item_id: null, proposal_hash: 'synthetic', explanations: [] };
 
-function mount(transport: typeof fetch) {
+function mount(transport: typeof fetch, sheet = defaultSheet) {
   const api = new ApiClient(transport); api.setToken('synthetic-owner');
   const accept = vi.fn(async (_draft: S['MonthlyDraft'], done: () => void) => { done(); return true; });
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MonthlyDraftReview api={api} sheet={sheet} signedIn disabled={false} onDirty={() => {}} onAccept={accept} feedback={() => null} /></QueryClientProvider>);
@@ -170,4 +171,43 @@ it('describes a stop that also moves section without promising the blank row mov
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MonthlyDraftReview api={api} sheet={withOther} signedIn disabled={false} onDirty={() => {}} onAccept={async () => true} feedback={() => null} /></QueryClientProvider>);
   fireEvent.click(await screen.findByRole('button', { name: 'Review Paper' }));
   expect(screen.getByRole('dialog').textContent).toContain('Accepting stops Paper repeating from November 2026. Blank Paper items you haven\'t touched disappear from November 2026 on. If Paper is still on the November 2026 sheet, it moves to Other money out');
+});
+
+it('shows proposed categories, marks a suggested one as new, and saves a corrected category at once', async () => {
+  const food = '00000000-0000-4000-8000-000000000106', shopping = '00000000-0000-4000-8000-000000000114', gifts = '22222222-2222-4222-8222-222222222222';
+  const categorised: S['MonthlySheet'] = { ...sheet, categories: [{ id: food, name: 'Food and drink' }, { id: shopping, name: 'Shopping' }] };
+  let current: S['MonthlyDraft'] = { ...draft, new_categories: [{ id: gifts, name: 'Gifts' }], explanations: [{ name: 'Hawker', amount_minor: '500', category_id: food }, { name: 'Paper shop', amount_minor: '400', category_id: gifts }, { name: 'Mystery', amount_minor: '100' }] };
+  const writes: RequestInit[] = [];
+  mount(async (_input, init) => {
+    if (init?.method === 'PUT') {
+      writes.push(init); current = { ...current, ...JSON.parse(String(init.body)), version: 2 };
+      return new Response(JSON.stringify(current));
+    }
+    return new Response(JSON.stringify({ items: [current], next_cursor: null }));
+  }, categorised);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Sample card' }));
+  expect(screen.getByText('3 explanations, 1 with no category')).toBeTruthy();
+  expect((screen.getByLabelText('Category for Hawker') as HTMLSelectElement).value).toBe(food);
+  expect((screen.getByLabelText('Category for Paper shop') as HTMLSelectElement).selectedOptions[0].textContent).toBe('Gifts (new)');
+  expect(screen.getByText('New')).toBeTruthy();
+  expect(screen.getByText(/Claude suggests one new category, Gifts\. Accepting adds it to your categories\..*One explanation has no category\./)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Category for Paper shop'), { target: { value: shopping } });
+  await waitFor(() => expect(writes).toHaveLength(1));
+  const sent = JSON.parse(String(writes[0].body));
+  expect(sent).toMatchObject({ name: 'Sample card', amount_minor: '1250', section_id: section });
+  expect(sent.explanations).toEqual([{ name: 'Hawker', amount_minor: '500', category_id: food }, { name: 'Paper shop', amount_minor: '400', category_id: shopping }, { name: 'Mystery', amount_minor: '100' }]);
+  await waitFor(() => expect(screen.queryByText('New')).toBeNull());
+  expect(screen.queryByText(/Claude suggests/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Accept proposal' })).toHaveProperty('disabled', false);
+});
+
+it('reads a proposal as acceptance will: a suggestion the owner has since added is theirs, and a removed category is gone', async () => {
+  const own = '55555555-5555-4555-8555-555555555555', suggestion = '66666666-6666-4666-8666-666666666666', removed = '77777777-7777-4777-8777-777777777777';
+  const current: S['MonthlyDraft'] = { ...draft, new_categories: [{ id: suggestion, name: 'Gifts' }], explanations: [{ name: 'Paper shop', amount_minor: '400', category_id: suggestion }, { name: 'Hawker', amount_minor: '500', category_id: removed }] };
+  mount(async () => new Response(JSON.stringify({ items: [current], next_cursor: null })), { ...sheet, categories: [{ id: own, name: ' gifts' }] });
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Sample card' }));
+  expect((screen.getByLabelText('Category for Paper shop') as HTMLSelectElement).value).toBe(own);
+  expect((screen.getByLabelText('Category for Hawker') as HTMLSelectElement).value).toBe('');
+  expect(screen.queryByText(/Claude suggests/)).toBeNull();
+  expect(screen.getByText(/One explanation has no category\./)).toBeTruthy();
 });

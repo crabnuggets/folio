@@ -27,10 +27,15 @@ Removed accounting endpoints and their contracts no longer exist. Stored retired
 fields remain opaque in owner documents and are not converted or deleted.
 
 A proposal with a non-null `amendment` changes an item that already has an
-amount. It records the entered amount and explanations it was made against;
+amount. It records the entered amount, explanations and category it was made against;
 acceptance replaces them, keeps the item's name, section, note and recurrence, and
 returns 409 `ITEM_CHANGED` if they no longer match. The in-app chat capture
 and ChatGPT connection routes have been removed.
+
+Categories say what an amount was for. `MonthlySheet.categories` lists the
+owner's, sorted by name. An item and each explanation take an optional
+`category_id`. A draft may carry `new_categories`, which acceptance adds when the
+draft still uses them. Categories never change totals.
 
 Run `scripts/generate_openapi.py` to regenerate `openapi.yaml`, then
 `npm run generate:api` in `apps/web`. `scripts/validate_contract.py` checks

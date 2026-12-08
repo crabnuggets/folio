@@ -65,6 +65,21 @@ func (s *server) monthlyRoutes(m *http.ServeMux) {
 			return st.RenameMonthlySection(r.PathValue("month"), r.PathValue("id"), in, v)
 		})
 	})
+	m.HandleFunc("POST /api/v1/monthly-sheets/{month}/categories", func(w http.ResponseWriter, r *http.Request) {
+		monthlyMutate(s, w, r, true, func(st *domain.State, in domain.MonthlyCategoryInput, v int64) (domain.MonthlySheet, error) {
+			return st.CreateMonthlyCategory(r.PathValue("month"), in, v)
+		})
+	})
+	m.HandleFunc("PUT /api/v1/monthly-sheets/{month}/categories/{id}", func(w http.ResponseWriter, r *http.Request) {
+		monthlyMutate(s, w, r, true, func(st *domain.State, in domain.MonthlyCategoryInput, v int64) (domain.MonthlySheet, error) {
+			return st.RenameMonthlyCategory(r.PathValue("month"), r.PathValue("id"), in, v)
+		})
+	})
+	m.HandleFunc("POST /api/v1/monthly-sheets/{month}/categories/{id}/remove", func(w http.ResponseWriter, r *http.Request) {
+		monthlyMutate(s, w, r, true, func(st *domain.State, _ struct{}, v int64) (domain.MonthlySheet, error) {
+			return st.RemoveMonthlyCategory(r.PathValue("month"), r.PathValue("id"), v)
+		})
+	})
 	m.HandleFunc("GET /api/v1/monthly-item-suggestions", func(w http.ResponseWriter, r *http.Request) {
 		s.read(w, r, func(st *domain.State) (any, int64, error) {
 			result, err := st.SuggestMonthlyItems(r.URL.Query().Get("month"), r.URL.Query().Get("section_id"), r.URL.Query().Get("q"))

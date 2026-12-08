@@ -3,8 +3,9 @@
 Folio exposes five tools over the official Go MCP SDK's stateless Streamable HTTP
 transport at `https://folio-j4md.onrender.com/mcp`:
 
-- `read_monthly_sheet` reads a month's items (with IDs, amounts, explanations and
-  recurrence settings), section IDs, current version, and totals. Items that
+- `read_monthly_sheet` reads a month's items (with IDs, amounts, explanations,
+  categories and recurrence settings), section IDs, the owner's categories,
+  current version, and totals. Items that
   recur into the month appear blank even before the month is opened; the read
   stores nothing.
 - `list_pending_monthly_drafts` reads pending proposals for one month.
@@ -36,9 +37,25 @@ time, or with `ITEM_EXISTS` on acceptance), because recurrence on an existing it
 is a recurring item change. Pending and rejected proposals never contribute to
 totals.
 
-An amendment records the item's entered amount and explanations when it is
-proposed. Accepting it replaces both and keeps the item's name, section, note and
-recurrence. Acceptance is refused with `ITEM_CHANGED` if either has changed since.
+An amendment records the item's entered amount, explanations and category when it
+is proposed. Accepting it replaces them and keeps the item's name, section, note
+and recurrence. Acceptance is refused with `ITEM_CHANGED` if any has changed since.
+An amendment may change only categories.
+
+## Categories
+
+A proposal can name a category for its item and for each explanation, with the
+`category` field. Names match the owner's categories without regard to case. A
+name the owner does not have becomes a suggested category on the draft, shown as
+new in review. Accepting the proposal adds each suggested category that is still
+in use on it; the owner can choose another category first, and then nothing is
+added. An explanation sent without a category takes the one the owner last used
+for an explanation of the same name. When a proposal fills or adds an amount for
+an existing item, the item's own category stays. MCP cannot add, rename or remove
+categories any other way. Categories never change amounts or totals, and a
+proposal that differs from an earlier one only by category is a different
+proposal for the source identity check below. See
+[ADR 0011](adr/0011-categories.md).
 
 A recurring item change records the item's settings for its month when it is
 proposed. Accepting applies the new settings from that month onward, as editing
@@ -153,6 +170,8 @@ verified after setup.
    card's bill item and list the charges as explanations. List each refund,
    cashback or rebate as its own negative explanation; never subtract it from a
    charge. Explanations must not add up to more than the total.
+   Give each explanation one of my categories from the monthly sheet. Suggest a
+   new category only when none of mine fits.
    If the item already has an amount, propose an amendment instead: a corrected
    amount, or the charges as explanations.
    When I ask for a new recurring item, propose it with repeat_monthly. To change

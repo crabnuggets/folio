@@ -27,6 +27,19 @@ type MonthlyDraftInput struct {
 	// A recurring item change uses both for the item's settings after the change.
 	RepeatMonthly    bool   `json:"repeat_monthly"`
 	UsualAmountMinor *Money `json:"usual_amount_minor"`
+	// CategoryID is the category proposed for the item itself. It and each
+	// explanation's category are one of the owner's or one of NewCategories.
+	CategoryID string `json:"category_id,omitempty"`
+	// Categories names categories when proposing. Staging turns the names into
+	// IDs, so a stored proposal never has it.
+	Categories *MonthlyDraftCategoryNames `json:"categories,omitempty"`
+}
+
+// MonthlyDraftCategoryNames gives the category of the item and of each
+// explanation, in order, by name. An empty name proposes no category.
+type MonthlyDraftCategoryNames struct {
+	Item         string   `json:"item,omitempty"`
+	Explanations []string `json:"explanations,omitempty"`
 }
 type MonthlyDraftEdit struct {
 	SectionID    string               `json:"section_id"`
@@ -34,6 +47,8 @@ type MonthlyDraftEdit struct {
 	AmountMinor  *Money               `json:"amount_minor"`
 	Note         string               `json:"note"`
 	Explanations []MonthlyExplanation `json:"explanations,omitzero"`
+	// CategoryID sets the item's proposed category, or clears it when empty. Omitted keeps it.
+	CategoryID *string `json:"category_id,omitempty"`
 }
 type MonthlyDraft struct {
 	Meta
@@ -48,6 +63,9 @@ type MonthlyDraft struct {
 	State            string                   `json:"state"`
 	AcceptedItemID   *string                  `json:"accepted_item_id"`
 	ProposalHash     string                   `json:"proposal_hash"`
+	// NewCategories are categories the proposal suggests that the owner did not
+	// have when it was made. Accepting adds the ones the proposal still uses.
+	NewCategories []MonthlyCategory `json:"new_categories,omitempty"`
 }
 
 // MonthlyRecurrenceChange keeps the settings a recurring item change was proposed
@@ -77,6 +95,7 @@ type MonthlyAmendment struct {
 	ItemID           string               `json:"item_id"`
 	BaseAmountMinor  Money                `json:"base_amount_minor"`
 	BaseExplanations []MonthlyExplanation `json:"base_explanations"`
+	BaseCategoryID   string               `json:"base_category_id,omitempty"`
 }
 type MonthlyDraftAccept struct {
 	SheetVersion int64 `json:"sheet_version"`
@@ -85,7 +104,7 @@ type MonthlyDraftAccept struct {
 func normalizeExplanations(in []MonthlyExplanation) []MonthlyExplanation {
 	out := make([]MonthlyExplanation, len(in))
 	for i, e := range in {
-		out[i] = MonthlyExplanation{Name: monthlyName(e.Name), AmountMinor: e.AmountMinor}
+		out[i] = MonthlyExplanation{Name: monthlyName(e.Name), AmountMinor: e.AmountMinor, CategoryID: e.CategoryID}
 	}
 	return out
 }
@@ -126,7 +145,7 @@ func sameExplanations(a, b []MonthlyExplanation) bool {
 		return false
 	}
 	for i := range a {
-		if monthlyNameKey(a[i].Name) != monthlyNameKey(b[i].Name) || a[i].AmountMinor != b[i].AmountMinor {
+		if monthlyNameKey(a[i].Name) != monthlyNameKey(b[i].Name) || a[i].AmountMinor != b[i].AmountMinor || a[i].CategoryID != b[i].CategoryID {
 			return false
 		}
 	}
@@ -135,7 +154,7 @@ func sameExplanations(a, b []MonthlyExplanation) bool {
 
 // proposalFingerprint covers what a proposal would change, not how the assistant
 // worded its note or evidence, so a re-read of the same document matches.
-func proposalFingerprint(in MonthlyDraftInput, itemID string) string {
+func proposalFingerprint(in MonthlyDraftInput, itemID string, names MonthlyDraftCategoryNames) string {
 	parts := []string{in.Month, in.SectionID, monthlyNameKey(in.Name), itemID, minorText(in.AmountMinor)}
 	for _, e := range in.Explanations {
 		parts = append(parts, monthlyNameKey(e.Name), strconv.FormatInt(int64(e.AmountMinor), 10))
@@ -144,6 +163,14 @@ func proposalFingerprint(in MonthlyDraftInput, itemID string) string {
 	var value any = parts
 	if in.RepeatMonthly {
 		value = []any{parts, "repeat_monthly", minorText(in.UsualAmountMinor)}
+	}
+	// Proposals without categories keep the fingerprint they were stored with.
+	if names.Item != "" || len(names.Explanations) > 0 {
+		keys := []string{monthlyNameKey(names.Item)}
+		for _, name := range names.Explanations {
+			keys = append(keys, monthlyNameKey(name))
+		}
+		value = []any{value, "categories", keys}
 	}
 	return fingerprint(value)
 }
@@ -199,7 +226,12 @@ func (s *State) stageMonthlyDraft(in MonthlyDraftInput, itemID string) (MonthlyD
 		// The item, not the assistant's wording, determines an amendment's name and section.
 		in.SectionID, in.Name = "", ""
 	}
-	digest := proposalFingerprint(in, itemID)
+	names, err := draftCategoryNames(in)
+	if err != nil {
+		return MonthlyDraft{}, false, err
+	}
+	in.Categories = nil
+	digest := proposalFingerprint(in, itemID, names)
 	for _, d := range s.MonthlyDrafts {
 		if d.SourceID == in.SourceID && d.ExternalID == in.ExternalID {
 			if d.ProposalHash != digest {
@@ -207,6 +239,10 @@ func (s *State) stageMonthlyDraft(in MonthlyDraftInput, itemID string) (MonthlyD
 			}
 			return d, true, nil
 		}
+	}
+	in, suggested, err := s.resolveDraftCategories(in, names)
+	if err != nil {
+		return MonthlyDraft{}, false, err
 	}
 	var amendment *MonthlyAmendment
 	if itemID != "" {
@@ -223,11 +259,12 @@ func (s *State) stageMonthlyDraft(in MonthlyDraftInput, itemID string) (MonthlyD
 		if row.AmountMinor == nil {
 			return MonthlyDraft{}, false, Invalid("Only an item with an amount can be amended. Propose a monthly amount for the blank item instead")
 		}
-		if *row.AmountMinor == *in.AmountMinor && sameExplanations(row.Explanations, in.Explanations) {
-			return MonthlyDraft{}, false, Invalid("The amendment matches the entered amount and explanations")
+		item := s.MonthlySheet.Items[itemID]
+		if *row.AmountMinor == *in.AmountMinor && sameExplanations(row.Explanations, in.Explanations) && (in.CategoryID == "" || in.CategoryID == item.CategoryID) {
+			return MonthlyDraft{}, false, Invalid("The amendment matches the entered amount, explanations and categories")
 		}
-		in.SectionID, in.Name = row.SectionID, s.MonthlySheet.Items[itemID].Name
-		amendment = &MonthlyAmendment{ItemID: itemID, BaseAmountMinor: *row.AmountMinor, BaseExplanations: append([]MonthlyExplanation{}, row.Explanations...)}
+		in.SectionID, in.Name = row.SectionID, item.Name
+		amendment = &MonthlyAmendment{ItemID: itemID, BaseAmountMinor: *row.AmountMinor, BaseExplanations: append([]MonthlyExplanation{}, row.Explanations...), BaseCategoryID: item.CategoryID}
 	}
 	if err := s.validateMonthlyDraft(in); err != nil {
 		return MonthlyDraft{}, false, err
@@ -241,7 +278,7 @@ func (s *State) stageMonthlyDraft(in MonthlyDraftInput, itemID string) (MonthlyD
 	if err := CheckVersion(s.MonthlySheet.Version, in.SheetVersion); err != nil {
 		return MonthlyDraft{}, false, err
 	}
-	d := MonthlyDraft{Meta: NewMeta(), MonthlyDraftInput: in, Amendment: amendment, State: "pending", ProposalHash: digest}
+	d := MonthlyDraft{Meta: NewMeta(), MonthlyDraftInput: in, Amendment: amendment, State: "pending", ProposalHash: digest, NewCategories: suggested}
 	s.MonthlyDrafts[d.ID] = d
 	s.AuditChange("monthly_draft.created", d.ID, "", nil, d)
 	return d, false, nil
@@ -329,18 +366,40 @@ func (s *State) EditMonthlyDraft(id string, in MonthlyDraftEdit, expected int64)
 	if d.Amendment != nil && (in.SectionID != d.SectionID || in.Name != d.Name) {
 		return d, Invalid("An amendment's item name and section cannot change")
 	}
-	explanations := d.Explanations
+	known := func(id string) bool {
+		return id == "" || s.monthlyCategoryExists(id) || hasCategory(d.NewCategories, id)
+	}
+	// A category the owner removed after the proposal was staged is dropped, so
+	// the rest of the proposal can still be edited.
+	explanations := append([]MonthlyExplanation(nil), d.Explanations...)
+	for i := range explanations {
+		if !known(explanations[i].CategoryID) {
+			explanations[i].CategoryID = ""
+		}
+	}
 	if in.Explanations != nil {
 		explanations = normalizeExplanations(in.Explanations)
 	}
 	if len(explanations) > 100 {
 		return d, Invalid("A proposal can have at most 100 explanations")
 	}
+	category := d.CategoryID
+	if !known(category) {
+		category = ""
+	}
+	if in.CategoryID != nil {
+		category = *in.CategoryID
+	}
+	for _, id := range append([]string{category}, explanationCategories(explanations)...) {
+		if !known(id) {
+			return d, Invalid("Choose a category from your list or from this proposal")
+		}
+	}
 	if d.Amendment != nil && in.AmountMinor == nil {
 		return d, Invalid("An amendment needs the item's full amount")
 	}
 	edited := d.MonthlyDraftInput
-	edited.SectionID, edited.Name, edited.AmountMinor, edited.Note, edited.Explanations = in.SectionID, in.Name, in.AmountMinor, in.Note, explanations
+	edited.SectionID, edited.Name, edited.AmountMinor, edited.Note, edited.Explanations, edited.CategoryID = in.SectionID, in.Name, in.AmountMinor, in.Note, explanations, category
 	if err = s.validateMonthlyDraft(edited); err != nil {
 		return d, err
 	}
@@ -389,6 +448,12 @@ func (s *State) AcceptMonthlyDraft(id string, expected, sheetVersion int64) (Mon
 	}
 	section, _ := s.monthlySection(d.SectionID)
 	item, exists := s.findMonthlyItem(d.Name, section.Direction, "")
+	if d.Amendment == nil && exists && item.CategoryID != "" {
+		// The owner's category for an item wins over a proposal that fills its amount,
+		// so a category suggested only for the item is not added.
+		d.CategoryID = ""
+	}
+	explanations, category, adopted := s.acceptedDraftCategories(d)
 	var sheet MonthlySheet
 	var err error
 	if a := d.Amendment; a != nil {
@@ -397,8 +462,11 @@ func (s *State) AcceptMonthlyDraft(id string, expected, sheetVersion int64) (Mon
 			return MonthlySheet{}, Fail(409, "ITEM_CHANGED", "This item's amount or explanations changed after the amendment was proposed. Reject it, or ask for a new proposal against the current values")
 		}
 		item = s.MonthlySheet.Items[a.ItemID]
+		if d.CategoryID != "" && item.CategoryID != a.BaseCategoryID {
+			return MonthlySheet{}, Fail(409, "ITEM_CHANGED", "This item's category changed after the amendment was proposed. Reject it, or ask for a new proposal against the current values")
+		}
 		p := item.preference(d.Month)
-		sheet, err = s.UpdateMonthlyItem(d.Month, item.ID, MonthlyItemUpdate{SectionID: row.SectionID, Name: item.Name, AmountMinor: d.AmountMinor, Note: row.Note, RepeatMonthly: p.RepeatMonthly, UsualAmountMinor: p.UsualAmountMinor, Explanations: append([]MonthlyExplanation{}, d.Explanations...)}, sheetVersion)
+		sheet, err = s.UpdateMonthlyItem(d.Month, item.ID, MonthlyItemUpdate{SectionID: row.SectionID, Name: item.Name, AmountMinor: d.AmountMinor, Note: row.Note, RepeatMonthly: p.RepeatMonthly, UsualAmountMinor: p.UsualAmountMinor, Explanations: explanations, CategoryID: category, NewCategories: adopted}, sheetVersion)
 	} else if exists && d.RepeatMonthly {
 		// Recurrence on an existing item is a recurring item change, so its settings are never overwritten here.
 		return MonthlySheet{}, Fail(409, "ITEM_EXISTS", fmt.Sprintf("An item named %q now exists. Reject this proposal, and ask for an amount or a recurring item change for that item instead", item.Name))
@@ -407,13 +475,13 @@ func (s *State) AcceptMonthlyDraft(id string, expected, sheetVersion int64) (Mon
 			return MonthlySheet{}, Fail(409, "ITEM_ALREADY_ENTERED", "This item already has an amount. Review it on the monthly sheet before accepting another proposal")
 		}
 		p := item.preference(d.Month)
-		sheet, err = s.UpdateMonthlyItem(d.Month, item.ID, MonthlyItemUpdate{SectionID: d.SectionID, Name: item.Name, AmountMinor: d.AmountMinor, Note: d.Note, RepeatMonthly: p.RepeatMonthly, UsualAmountMinor: p.UsualAmountMinor, Explanations: d.Explanations}, sheetVersion)
+		sheet, err = s.UpdateMonthlyItem(d.Month, item.ID, MonthlyItemUpdate{SectionID: d.SectionID, Name: item.Name, AmountMinor: d.AmountMinor, Note: d.Note, RepeatMonthly: p.RepeatMonthly, UsualAmountMinor: p.UsualAmountMinor, Explanations: explanations, CategoryID: category, NewCategories: adopted}, sheetVersion)
 	} else {
 		var repeat *bool
 		if d.RepeatMonthly {
 			repeat = &d.RepeatMonthly
 		}
-		sheet, err = s.AddMonthlyItem(d.Month, MonthlyItemInput{SectionID: d.SectionID, Name: d.Name, AmountMinor: d.AmountMinor, Note: d.Note, RepeatMonthly: repeat, UsualAmountMinor: d.UsualAmountMinor, Explanations: d.Explanations}, sheetVersion)
+		sheet, err = s.AddMonthlyItem(d.Month, MonthlyItemInput{SectionID: d.SectionID, Name: d.Name, AmountMinor: d.AmountMinor, Note: d.Note, RepeatMonthly: repeat, UsualAmountMinor: d.UsualAmountMinor, Explanations: explanations, CategoryID: category, NewCategories: adopted}, sheetVersion)
 	}
 	if err != nil {
 		return MonthlySheet{}, err
@@ -456,4 +524,120 @@ func (s *State) acceptMonthlyRecurrenceChange(d MonthlyDraft, sheetVersion int64
 	s.MonthlyDrafts[d.ID] = d
 	s.AuditChange("monthly_draft.accepted", d.ID, "", before, d)
 	return sheet, nil
+}
+
+func hasCategory(categories []MonthlyCategory, id string) bool {
+	for _, category := range categories {
+		if category.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func explanationCategories(explanations []MonthlyExplanation) []string {
+	ids := make([]string, len(explanations))
+	for i, explanation := range explanations {
+		ids[i] = explanation.CategoryID
+	}
+	return ids
+}
+
+// draftCategoryNames returns the category names a proposal gave, with one entry
+// per explanation or none at all.
+func draftCategoryNames(in MonthlyDraftInput) (MonthlyDraftCategoryNames, error) {
+	if in.Categories == nil {
+		return MonthlyDraftCategoryNames{}, nil
+	}
+	if len(in.Categories.Explanations) != 0 && len(in.Categories.Explanations) != len(in.Explanations) {
+		return MonthlyDraftCategoryNames{}, Invalid("Give one category name for each explanation")
+	}
+	names := MonthlyDraftCategoryNames{Item: monthlyName(in.Categories.Item)}
+	named := names.Item != ""
+	for _, name := range in.Categories.Explanations {
+		names.Explanations = append(names.Explanations, monthlyName(name))
+		named = named || monthlyName(name) != ""
+	}
+	if !named {
+		return MonthlyDraftCategoryNames{}, nil
+	}
+	for _, name := range append([]string{names.Item}, names.Explanations...) {
+		if len(name) > 60 {
+			return names, Invalid("Category name must contain at most 60 bytes")
+		}
+	}
+	return names, nil
+}
+
+// resolveDraftCategories turns category names into the owner's categories, and
+// returns the names the owner does not have as suggestions. An explanation
+// proposed without a category takes the one its name had most recently.
+func (s *State) resolveDraftCategories(in MonthlyDraftInput, names MonthlyDraftCategoryNames) (MonthlyDraftInput, []MonthlyCategory, error) {
+	var suggested []MonthlyCategory
+	resolve := func(name string) string {
+		if name == "" {
+			return ""
+		}
+		if category, ok := s.monthlyCategoryNamed(name); ok {
+			return category.ID
+		}
+		for _, category := range suggested {
+			if monthlyNameKey(category.Name) == monthlyNameKey(name) {
+				return category.ID
+			}
+		}
+		suggested = append(suggested, MonthlyCategory{NewID(), name})
+		return suggested[len(suggested)-1].ID
+	}
+	in.CategoryID = resolve(names.Item)
+	remembered := s.rememberedMonthlyCategories()
+	in.Explanations = append([]MonthlyExplanation{}, in.Explanations...)
+	for i := range in.Explanations {
+		in.Explanations[i].CategoryID = ""
+		if i < len(names.Explanations) {
+			in.Explanations[i].CategoryID = resolve(names.Explanations[i])
+		}
+		if in.Explanations[i].CategoryID == "" {
+			in.Explanations[i].CategoryID = remembered[monthlyNameKey(in.Explanations[i].Name)]
+		}
+	}
+	if len(s.MonthlySheet.Categories)+len(suggested) > 100 {
+		return in, nil, Invalid("The owner can have at most 100 categories. Reuse the categories from read_monthly_sheet")
+	}
+	return in, suggested, nil
+}
+
+// acceptedDraftCategories returns a proposal's explanations and item category as
+// they go onto the sheet, with the suggested categories that acceptance adds.
+// A suggestion the owner has since added by name uses the owner's category, and
+// a category the owner has since removed is dropped.
+func (s *State) acceptedDraftCategories(d MonthlyDraft) ([]MonthlyExplanation, *string, []MonthlyCategory) {
+	var adopted []MonthlyCategory
+	resolve := func(id string) string {
+		if id == "" || s.monthlyCategoryExists(id) {
+			return id
+		}
+		for _, category := range d.NewCategories {
+			if category.ID != id {
+				continue
+			}
+			if existing, ok := s.monthlyCategoryNamed(category.Name); ok {
+				return existing.ID
+			}
+			if !hasCategory(adopted, id) {
+				adopted = append(adopted, category)
+			}
+			return id
+		}
+		return ""
+	}
+	explanations := append([]MonthlyExplanation{}, d.Explanations...)
+	for i := range explanations {
+		explanations[i].CategoryID = resolve(explanations[i].CategoryID)
+	}
+	var category *string
+	if id := resolve(d.CategoryID); id != "" {
+		category = &id
+	}
+	return explanations, category, adopted
 }

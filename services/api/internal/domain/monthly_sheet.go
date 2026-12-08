@@ -193,7 +193,7 @@ func (s *State) PreviewMonthlySheet(month string) (MonthlySheet, error) {
 }
 
 func (s *State) monthlySheetView(month string, rows map[string]MonthlyStoredRow) (MonthlySheet, error) {
-	result := MonthlySheet{Month: month, Version: s.MonthlySheet.Version, Currency: s.Settings.Currency, CurrencyExponent: s.Settings.CurrencyExponent, Sections: []MonthlySection{}}
+	result := MonthlySheet{Month: month, Version: s.MonthlySheet.Version, Currency: s.Settings.Currency, CurrencyExponent: s.Settings.CurrencyExponent, Sections: []MonthlySection{}, Categories: s.sortedMonthlyCategories()}
 	result.CurrencyLocked = s.currencyLocked()
 	var incoming, outgoing summarySum
 	for _, section := range s.MonthlySheet.Sections {
@@ -213,7 +213,11 @@ func (s *State) monthlySheetView(month string, rows map[string]MonthlyStoredRow)
 			if p.Month != "" {
 				since = &p.Month
 			}
-			view.Items = append(view.Items, MonthlyItem{ID: id, Name: item.Name, SectionID: row.SectionID, AmountMinor: row.AmountMinor, Note: row.Note, RepeatMonthly: p.RepeatMonthly, UsualAmountMinor: p.UsualAmountMinor, RecurrenceSince: since, Explanations: row.Explanations, UnexplainedMinor: unexplained})
+			var category *string
+			if item.CategoryID != "" {
+				category = &item.CategoryID
+			}
+			view.Items = append(view.Items, MonthlyItem{ID: id, Name: item.Name, SectionID: row.SectionID, AmountMinor: row.AmountMinor, Note: row.Note, RepeatMonthly: p.RepeatMonthly, UsualAmountMinor: p.UsualAmountMinor, RecurrenceSince: since, CategoryID: category, Explanations: row.Explanations, UnexplainedMinor: unexplained})
 			if row.AmountMinor == nil {
 				view.MissingCount++
 			} else {
@@ -332,6 +336,15 @@ func (s *State) AddMonthlyItem(month string, in MonthlyItemInput, expected int64
 	if _, err := monthlyUnexplained(in.AmountMinor, in.Explanations); err != nil {
 		return MonthlySheet{}, err
 	}
+	if err := s.adoptMonthlyCategories(in.NewCategories); err != nil {
+		return MonthlySheet{}, err
+	}
+	if err := s.checkMonthlyCategories(in.CategoryID, in.Explanations); err != nil {
+		return MonthlySheet{}, err
+	}
+	if in.CategoryID != nil {
+		item.CategoryID = *in.CategoryID
+	}
 	if s.MonthlySheet.Rows[month] == nil {
 		s.MonthlySheet.Rows[month] = map[string]MonthlyStoredRow{}
 	}
@@ -367,6 +380,15 @@ func (s *State) UpdateMonthlyItem(month, id string, in MonthlyItemUpdate, expect
 	}
 	if _, collision := s.findMonthlyItem(name, item.Direction, id); collision {
 		return MonthlySheet{}, Fail(409, "ITEM_NAME_EXISTS", "An item with this name already exists on this side of the sheet")
+	}
+	if err := s.adoptMonthlyCategories(in.NewCategories); err != nil {
+		return MonthlySheet{}, err
+	}
+	if err := s.checkMonthlyCategories(in.CategoryID, in.Explanations); err != nil {
+		return MonthlySheet{}, err
+	}
+	if in.CategoryID != nil {
+		item.CategoryID = *in.CategoryID
 	}
 	if in.Explanations != nil {
 		row.Explanations = append([]MonthlyExplanation{}, in.Explanations...)
@@ -479,7 +501,12 @@ func (s *State) UndoMonthlySheet(month string, in MonthlyUndoInput, expected int
 	if u == nil || u.Token != in.UndoToken || u.Version != expected {
 		return MonthlySheet{}, Fail(412, "STALE_VERSION", "This change can no longer be undone safely")
 	}
+	categories := s.MonthlySheet.Categories
 	s.MonthlySheet.MonthlySheetData = u.Before
+	if s.MonthlySheet.Categories == nil {
+		// A change saved before categories existed has no list to go back to.
+		s.MonthlySheet.Categories = categories
+	}
 	return s.monthlyFinish(month, before, true)
 }
 

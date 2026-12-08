@@ -4,6 +4,7 @@ import { groupAmount, moneyInput } from '../lib/money';
 import { prefersMotion } from '../lib/motion';
 import { useShowAllExplanations } from '../lib/preferences';
 import { ChevronRight } from '../components/icons';
+import { CategorySelect, type Category } from './categories';
 
 export type ExplanationRow = {
   key: string; name: string; minor: bigint; kind: 'part' | 'rollup' | 'unexplained';
@@ -11,6 +12,11 @@ export type ExplanationRow = {
   share?: number;
   /** Shown in only one of the two views, so it fades in when the list opens or closes. */
   swaps: boolean;
+  /** Position among the item's explanations, for a line that is one explanation. */
+  index?: number;
+  categoryId?: string;
+  /** First of the charges still without a category, which stay in view below the rest. */
+  heading?: boolean;
 };
 
 /** A card's choice to show its full list or its top three, made since the sheet-wide switch last changed. */
@@ -22,9 +28,13 @@ const descending = (a: { minor: bigint }, b: { minor: bigint }) => a.minor > b.m
 /** The full list sorts charges largest first, then credits. The short list keeps the top three
  * charges and rolls the rest and the credits into one line each, so it still adds up to the same amount. */
 export function summarizeExplanations(parts: S['MonthlyExplanation'][], amountMinor: string | null | undefined, unexplainedMinor: string | null | undefined, open: boolean) {
-  const entries = parts.map((part, index) => ({ key: `part-${index}`, name: part.name, minor: BigInt(part.amount_minor) }));
-  const charges = entries.filter(entry => entry.minor >= 0n).sort(descending);
-  const credits = entries.filter(entry => entry.minor < 0n).sort((a, b) => descending(b, a));
+  const entries = parts.map((part, index) => ({ key: `part-${index}`, index, name: part.name, minor: BigInt(part.amount_minor), categoryId: part.category_id }));
+  // Once some of a bill has categories, the lines still without one stay in view until they have one.
+  const pull = entries.some(entry => entry.categoryId) && entries.some(entry => !entry.categoryId);
+  const loose = pull ? entries.filter(entry => !entry.categoryId).sort(descending) : [];
+  const listed = pull ? entries.filter(entry => entry.categoryId) : entries;
+  const charges = listed.filter(entry => entry.minor >= 0n).sort(descending);
+  const credits = listed.filter(entry => entry.minor < 0n).sort((a, b) => descending(b, a));
   const amount = amountMinor == null ? 0n : BigInt(amountMinor);
   const share = (minor: bigint) => amount > 0n ? Math.min(100, Number(minor * 1000n / amount) / 10) : undefined;
   const rest = charges.slice(topCount);
@@ -42,6 +52,7 @@ export function summarizeExplanations(parts: S['MonthlyExplanation'][], amountMi
     if (rollCredits) rows.push({ key: 'credits', name: `${credits.length} credits`, minor: sum(credits), kind: 'rollup', swaps: true });
     else rows.push(...credits.map(entry => part(entry, topCount, false)));
   }
+  rows.push(...loose.map((entry, index): ExplanationRow => ({ ...entry, kind: 'part', swaps: false, heading: index === 0 })));
   if (unexplainedMinor != null && BigInt(unexplainedMinor) > 0n) rows.push({ key: 'unexplained', name: 'Unexplained', minor: BigInt(unexplainedMinor), kind: 'unexplained', swaps: false });
   return { rows, collapsible };
 }
@@ -61,8 +72,9 @@ function keepInPlace(toggle: HTMLElement, top: number, ms: number) {
   return () => cancelAnimationFrame(frame);
 }
 
-export function Explanations({ label, parts, amountMinor, unexplainedMinor, exponent, choice, onChoice }: {
+export function Explanations({ label, parts, amountMinor, unexplainedMinor, exponent, choice, onChoice, categories, disabled = false, onCategory }: {
   label: string; parts: S['MonthlyExplanation'][]; amountMinor: string | null | undefined; unexplainedMinor: string | null | undefined; exponent: number; choice: ExplanationChoice | null; onChoice(choice: ExplanationChoice): void;
+  categories: Category[]; disabled?: boolean; onCategory(index: number, categoryId: string): void;
 }) {
   const { showAll, revision } = useShowAllExplanations();
   // A card's own choice lasts until the sheet-wide switch changes or the page reloads.
@@ -110,10 +122,11 @@ export function Explanations({ label, parts, amountMinor, unexplainedMinor, expo
       {rows.map(row => {
         const entering = settled.current && row.swaps;
         const style = entering ? { '--delay': `${Math.round(order++ * step)}ms` } as CSSProperties : undefined;
-        const className = [row.kind === 'rollup' && 'is-rollup', row.kind === 'unexplained' && 'unexplained', entering && 'is-entering'].filter(Boolean).join(' ') || undefined;
+        const className = [row.kind === 'rollup' && 'is-rollup', row.kind === 'unexplained' && 'unexplained', entering && 'is-entering', row.heading && 'has-heading'].filter(Boolean).join(' ') || undefined;
         return <div key={row.key} className={className} style={style}>
           <dt>{row.name}{row.share != null && <span className="share-bar" aria-hidden="true" style={{ '--share': `${row.share}%` } as CSSProperties} />}</dt>
-          <dd>{value(row.minor)}</dd>
+          {row.index != null && (categories.length > 0 || row.categoryId) && <dd className="explanation-category"><CategorySelect label={`Category for ${row.name}`} value={row.categoryId ?? ''} categories={categories} disabled={disabled} onChange={id => onCategory(row.index!, id)} /></dd>}
+          <dd className="explanation-amount">{value(row.minor)}</dd>
         </div>;
       })}
     </dl>
