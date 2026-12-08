@@ -27,6 +27,9 @@ All successful commands return status 200 and `MonthlySheet`, with its ETag.
 | POST | `/monthly-sheets/{month}/undo` | `MonthlyUndoInput` |
 | POST | `/monthly-sheets/{month}/sections` | `MonthlySectionInput` |
 | PUT | `/monthly-sheets/{month}/sections/{id}` | `MonthlySectionRename` |
+| POST | `/monthly-sheets/{month}/categories` | `MonthlyCategoryInput` |
+| PUT | `/monthly-sheets/{month}/categories/{id}` | `MonthlyCategoryInput` |
+| POST | `/monthly-sheets/{month}/categories/{id}/remove` | `EmptyInput` |
 | GET | `/monthly-item-suggestions?month=YYYY-MM&section_id=UUID&q=text` | none |
 
 `open` persists missing recurring rows for exactly the requested month and seeds
@@ -78,6 +81,18 @@ Remove/restore and clear can be undone with the returned token.
 Direction is `in` or `out`. `MonthlySectionRename` is `{"name":"New heading"}`.
 Custom sections have amount_label `Amount`. Renaming retains direction and label.
 
+`MonthlyCategoryInput` is `{"name":"Gifts"}`, 1 to 60 bytes after trimming. Names
+are unique without regard to case; a duplicate returns 409 `CATEGORY_NAME_EXISTS`.
+Categories belong to the owner, not to a month; the month in the path only selects
+the sheet that is returned. An owner has at most 100. Renaming keeps every use.
+Removing clears the category from every item and explanation in every month and
+leaves amounts as they are. All three can be undone.
+
+`MonthlyItemInput` and `MonthlyItemUpdate` take an optional `category_id`. On
+update, omitting it keeps the item's category, `""` clears it, and an
+unknown ID returns 422. The item's category applies in every month. Each entry of
+`explanations` takes its own optional `category_id`.
+
 `MonthlySheet` has exactly these fields, all required:
 
 ```json
@@ -85,12 +100,13 @@ Custom sections have amount_label `Amount`. Renaming retains direction and label
   "month":"2026-10","version":1,"currency":"SGD","currency_exponent":2,
   "currency_locked":false,"undo_token":null,
   "money_in_minor":"0","money_out_minor":"0","remainder_minor":"0","missing_count":0,
+  "categories":[{"id":"UUID","name":"Groceries"}],
   "sections":[{
     "id":"UUID","name":"Credit cards","direction":"out","amount_label":"Bill amount",
     "total_minor":"0","missing_count":1,
     "items":[{"id":"UUID","name":"Card name","section_id":"UUID","amount_minor":null,
       "note":"","repeat_monthly":true,"usual_amount_minor":null,
-      "recurrence_since":"2026-10"}]
+      "recurrence_since":"2026-10","category_id":null}]
   }]
 }
 ```

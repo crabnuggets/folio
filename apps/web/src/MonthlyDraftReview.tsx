@@ -7,8 +7,23 @@ import { Form, text } from './components/Form';
 import { Dialog } from './components/Dialog';
 import { Presence, useLast } from './lib/motion';
 import { ChevronRight } from './components/icons';
+import { CategorySelect, categoryName, type Category } from './sheet/categories';
+import { normalize } from './sheet/shared';
 
 type Draft = S['MonthlyDraft'];
+
+/** A proposal as acceptance will read it now: a suggested category the owner has since added by name is the owner's,
+ * and a category the owner has since removed is gone. */
+function settle(draft: Draft, categories: Category[]): Draft {
+  const current = (id?: string) => {
+    if (!id || categories.some(category => category.id === id)) return id || undefined;
+    const fresh = draft.new_categories?.find(category => category.id === id);
+    return fresh && (categories.find(own => normalize(own.name) === normalize(fresh.name))?.id ?? id);
+  };
+  const { category_id, ...rest } = draft;
+  const item = current(category_id);
+  return { ...rest, ...(item ? { category_id: item } : {}), explanations: draft.explanations.map(({ category_id: own, ...part }) => { const id = current(own); return id ? { ...part, category_id: id } : part; }) };
+}
 export function MonthlyDraftReview({ api, sheet, signedIn, disabled, onDirty, onAccept, feedback }: {
   api: ApiClient; sheet: S['MonthlySheet']; signedIn: boolean; disabled: boolean;
   onDirty(value: boolean): void;
@@ -17,7 +32,8 @@ export function MonthlyDraftReview({ api, sheet, signedIn, disabled, onDirty, on
 }) {
   const [selected, setSelected] = useState<Draft>();
   // The dialog keeps showing the last proposal while it fades out.
-  const view = useLast(selected);
+  const last = useLast(selected);
+  const view = last && settle(last, sheet.categories);
   const [edited, setEdited] = useState(false);
   const [editing, setEditing] = useState(false);
   const [discards, setDiscards] = useState(0);
@@ -81,9 +97,36 @@ export function MonthlyDraftReview({ api, sheet, signedIn, disabled, onDirty, on
     }
     const delta = BigInt(draft.amount_minor ?? '0') - BigInt(draft.amendment.base_amount_minor);
     const change = delta === 0n ? `${total} stays the same` : `${total} ${delta > 0n ? 'goes up' : 'goes down'} by ${money((delta < 0n ? -delta : delta).toString())}`;
-    return `Accepting replaces this item's amount and explanations for ${month}, so ${change}. Its name, section, note and recurrence stay as they are.`;
+    const category = draft.category_id && draft.category_id !== draft.amendment.base_category_id ? ` The item's category becomes ${[...sheet.categories, ...(draft.new_categories ?? [])].find(entry => entry.id === draft.category_id)?.name}.` : '';
+    if (delta === 0n && sameParts(draft)) return `Accepting changes only categories for ${month}, so ${total} stays the same.${category}`;
+    return `Accepting replaces this item's amount and explanations for ${month}, so ${change}. Its name, section, note and recurrence stay as they are.${category}`;
   };
+  /** An amendment whose explanations differ from the entered ones only by category, if at all. */
+  const sameParts = (draft: Draft) => { const base = draft.amendment?.base_explanations ?? []; return base.length === draft.explanations.length && base.every((part, index) => part.name === draft.explanations[index].name && part.amount_minor === draft.explanations[index].amount_minor); };
   const kind = (draft: Draft) => draft.recurrence_change ? 'change' : 'proposal';
+  // Categories the proposal suggests and still uses; accepting adds them to the owner's list.
+  const suggested = (draft: Draft) => (draft.new_categories ?? []).filter(category => !sheet.categories.some(own => own.name.trim().toLowerCase() === category.name.trim().toLowerCase())
+    && (draft.category_id === category.id || draft.explanations.some(part => part.category_id === category.id)));
+  const uncategorised = (draft: Draft) => draft.explanations.some(part => part.category_id) ? draft.explanations.filter(part => !part.category_id).length : 0;
+  const categoryNote = (draft: Draft) => {
+    const added = suggested(draft), blank = uncategorised(draft);
+    const names = added.map(category => category.name);
+    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+    return [
+      added.length > 0 && `Claude suggests ${added.length === 1 ? 'one new category' : `${added.length} new categories`}, ${list}. Accepting adds ${added.length === 1 ? 'it' : 'them'} to your categories. To avoid that, choose another category first.`,
+      blank > 0 && `${blank === 1 ? 'One explanation has' : `${blank} explanations have`} no category. You can accept now and choose ${blank === 1 ? 'it' : 'them'} later.`,
+    ].filter(Boolean).join(' ');
+  };
+  // A category choice saves at once, like an edit, and keeps the dialog open on the updated proposal.
+  const saveCategory = (draft: Draft, change: Pick<S['MonthlyDraftEdit'], 'category_id' | 'explanations'>) => {
+    keepOpen.current = true;
+    command.current = api.command<'MonthlyDraft'>(`/monthly-drafts/${draft.id}`, { name: draft.name, section_id: draft.section_id, amount_minor: draft.amount_minor, note: draft.note, ...change }, { method: 'PUT', version: draft.version });
+    void run();
+  };
+  const choose = (draft: Draft) => ({
+    categories: sheet.categories, suggested: (draft.new_categories ?? []).filter(category => !sheet.categories.some(own => own.name.trim().toLowerCase() === category.name.trim().toLowerCase())), disabled: locked || edited,
+    onCategory: (index: number, id: string) => saveCategory(draft, { explanations: draft.explanations.map((part, position) => position === index ? { name: part.name, amount_minor: part.amount_minor, ...(id ? { category_id: id } : {}) } : part) }),
+  });
   return <section className="panel draft-review" aria-label="Pending proposals">
     <div className="panel-head"><div>
       <h2>{drafts.isPending ? 'Proposals' : count > 0 ? `${count} ${count === 1 ? 'proposal' : 'proposals'} waiting` : 'No proposals waiting'}</h2>
@@ -92,26 +135,30 @@ export function MonthlyDraftReview({ api, sheet, signedIn, disabled, onDirty, on
       {count > 0 && <p className="panel-note">Totals change only when you accept one.</p>}</div>
       <button type="button" className="text-button" disabled={disabled || Boolean(selected) || drafts.isFetching} onClick={() => void reload()}>Refresh<span className="sr-only"> proposals</span></button></div>
     {drafts.error && <p className="row-notice is-error" role="alert">Could not load proposals. {errorMessage(drafts.error)}</p>}
-    {count > 0 && <ul className="draft-list">{drafts.data!.map(draft => <li key={draft.id}>
-      <div className="draft-main"><span className="draft-name">{draft.name}</span><span className="meta-list"><span>{sectionName(draft.section_id)}</span>{draft.recurrence_change ? <span>{`${draft.repeat_monthly ? 'Recurring item change' : 'Stops repeating'} from ${formatMonth(draft.month)}`}</span> : draft.repeat_monthly && <span>Repeats monthly</span>}{draft.amendment && <span>{draft.amendment.base_amount_minor === draft.amount_minor ? 'Changes the explanations of the entered amount' : `Replaces entered ${plain(draft.amendment.base_amount_minor)}`}</span>}{draft.explanations.length > 0 && <span>{draft.explanations.length} {draft.explanations.length === 1 ? 'explanation' : 'explanations'}</span>}</span></div>
+    {count > 0 && <ul className="draft-list">{drafts.data!.map(raw => settle(raw, sheet.categories)).map(draft => <li key={draft.id}>
+      <div className="draft-main"><span className="draft-name">{draft.name}</span><span className="meta-list"><span>{sectionName(draft.section_id)}</span>{draft.recurrence_change ? <span>{`${draft.repeat_monthly ? 'Recurring item change' : 'Stops repeating'} from ${formatMonth(draft.month)}`}</span> : draft.repeat_monthly && <span>Repeats monthly</span>}{draft.amendment && <span>{draft.amendment.base_amount_minor === draft.amount_minor ? sameParts(draft) ? 'Changes categories only' : 'Changes the explanations of the entered amount' : `Replaces entered ${plain(draft.amendment.base_amount_minor)}`}</span>}{draft.explanations.length > 0 && <span>{draft.explanations.length} {draft.explanations.length === 1 ? 'explanation' : 'explanations'}{uncategorised(draft) > 0 ? `, ${uncategorised(draft)} with no category` : draft.explanations.every(part => part.category_id) ? ', all with a category' : ''}</span>}</span></div>
       <span className="draft-amount">{draft.recurrence_change ? null : draft.amount_minor == null ? <span className="draft-blank">Blank</span> : plain(draft.amount_minor)}</span>
       <button type="button" className="primary" disabled={disabled || Boolean(selected)} onClick={() => { setSelected(draft); setEdited(false); setEditing(false); setError(undefined); }}>Review<span className="sr-only"> {draft.name}</span></button>
       {feedback(draft.id)}
     </li>)}</ul>}
-    <Presence open={Boolean(selected)}>{view && <Dialog wide={Boolean(view.amendment || view.recurrence_change)} title={`${view.recurrence_change ? 'Recurring item change' : view.amendment ? 'Amendment' : 'Proposal'} for ${view.name}`} subtitle={view.recurrence_change ? undefined : `${sectionName(view.section_id) ?? 'Unknown section'}, ${formatMonth(sheet.month)}`} locked={locked} onClose={() => { if (edited) setConfirmClose(true); else setSelected(undefined); }}>
+    <Presence open={Boolean(selected)}>{view && <Dialog wide={Boolean(view.amendment || view.recurrence_change || view.explanations.some(part => part.category_id))} title={`${view.recurrence_change ? 'Recurring item change' : view.amendment ? 'Amendment' : 'Proposal'} for ${view.name}`} subtitle={view.recurrence_change ? undefined : `${sectionName(view.section_id) ?? 'Unknown section'}, ${formatMonth(sheet.month)}`} locked={locked} onClose={() => { if (edited) setConfirmClose(true); else setSelected(undefined); }}>
       <div className={`draft-body tone-${sectionTone(sheet, view.section_id)}`}>
         {view.recurrence_change ? <div className="draft-compare">
           <section aria-label={`Settings for ${view.name} when proposed`}><h3>When proposed</h3><Settings repeat={view.recurrence_change.base_repeat_monthly} usual={view.recurrence_change.base_usual_amount_minor} section={sectionName(view.recurrence_change.base_section_id)} money={money} /></section>
           <section className="is-proposed" aria-label={`Proposed settings for ${view.name}`}><h3>From {formatMonth(view.month)}</h3><Settings repeat={view.repeat_monthly} usual={view.usual_amount_minor} section={sectionName(view.section_id)} money={money} /></section>
         </div> : view.amendment ? <div className="draft-compare">
           <section aria-label={`Entered ${view.name}`}><h3>Entered when proposed</h3><Figure value={view.amendment.base_amount_minor} sheet={sheet} small />
-            {view.amendment.base_explanations.length > 0 && <Breakdown label={`Entered explanations for ${view.name}`} amount={view.amendment.base_amount_minor} parts={view.amendment.base_explanations} sheet={sheet} />}</section>
+            {view.amendment.base_explanations.length > 0 && <Breakdown label={`Entered explanations for ${view.name}`} amount={view.amendment.base_amount_minor} parts={view.amendment.base_explanations} sheet={sheet} />}
+            {view.category_id && <p className="draft-category">Category: {categoryName(sheet.categories, view.amendment.base_category_id) ?? 'none'}</p>}</section>
           <section className="is-proposed" aria-label={`Proposed ${view.name}`}><h3>Proposed</h3><Figure value={view.amount_minor} sheet={sheet} small />
-            {view.explanations.length > 0 && <Breakdown label={`Explanations for ${view.name}`} amount={view.amount_minor ?? '0'} parts={view.explanations} sheet={sheet} />}</section>
+            {view.explanations.length > 0 && <Breakdown label={`Explanations for ${view.name}`} amount={view.amount_minor ?? '0'} parts={view.explanations} sheet={sheet} choose={choose(view)} />}
+            {view.category_id && <ItemCategory draft={view} {...choose(view)} blank="Keep current category" onChange={id => saveCategory(view, { category_id: id })} />}</section>
         </div> : <div className="draft-proposed">{view.amount_minor == null ? <p className="draft-figure is-blank">Blank this month</p> : <Figure value={view.amount_minor} sheet={sheet} />}
           {view.repeat_monthly && <p className="draft-repeat">{view.usual_amount_minor == null ? 'Repeats monthly' : `Repeats monthly, usual ${money(view.usual_amount_minor)}`}</p>}
-          {view.explanations.length > 0 && <><p className="label">Explanations</p><Breakdown label={`Explanations for ${view.name}`} amount={view.amount_minor ?? '0'} parts={view.explanations} sheet={sheet} /></>}</div>}
+          {view.explanations.length > 0 && <><p className="label">Explanations</p><Breakdown label={`Explanations for ${view.name}`} amount={view.amount_minor ?? '0'} parts={view.explanations} sheet={sheet} choose={choose(view)} /></>}
+          {(view.category_id || view.explanations.length === 0 && sheet.categories.length > 0) && <ItemCategory draft={view} {...choose(view)} onChange={id => saveCategory(view, { category_id: id })} />}</div>}
         <p className="draft-consequence">{consequence(view)}</p>
+        {!view.recurrence_change && categoryNote(view) && <p className="draft-consequence">{categoryNote(view)}</p>}
         {view.recurrence_change && view.note && <p className="draft-note">Note: {view.note}</p>}
         {view.evidence && <figure className="draft-evidence"><blockquote>{view.evidence}</blockquote>{view.source_id && <figcaption>Source: {view.source_id}, {view.external_id}</figcaption>}</figure>}
         {!view.recurrence_change && <div className="draft-edit">
@@ -175,12 +222,24 @@ function Settings({ repeat, usual, section, money }: { repeat: boolean; usual: s
   </dl>;
 }
 
-function Breakdown({ label, amount, parts, sheet }: { label: string; amount: string; parts: S['MonthlyExplanation'][]; sheet: S['MonthlySheet'] }) {
+type Choose = { categories: Category[]; suggested: Category[]; disabled: boolean; onCategory(index: number, id: string): void };
+
+function ItemCategory({ draft, categories, suggested, disabled, blank, onChange }: { draft: Draft; categories: Category[]; suggested: Category[]; disabled: boolean; blank?: string; onChange(id: string): void }) {
+  const fresh = suggested.some(category => category.id === draft.category_id);
+  return <div className="draft-item-category"><span className="label" id={`category-${draft.id}`}>Category</span>
+    <CategorySelect labelledBy={`category-${draft.id}`} value={draft.category_id ?? ''} categories={categories} suggested={suggested} disabled={disabled} blank={blank} onChange={onChange} />
+    {fresh && <span className="new-tag">New</span>}</div>;
+}
+
+function Breakdown({ label, amount, parts, sheet, choose }: { label: string; amount: string; parts: S['MonthlyExplanation'][]; sheet: S['MonthlySheet']; choose?: Choose }) {
   const explained = parts.reduce((sum, part) => sum + BigInt(part.amount_minor), 0n);
   const remainder = BigInt(amount) - explained;
   const value = (minor: string) => groupAmount(moneyInput(minor, sheet.currency_exponent));
   return <dl className="explanation-list" aria-label={label}>
-    {parts.map((part, index) => <div key={index}><dt>{part.name}</dt><dd>{value(part.amount_minor)}</dd></div>)}
+    {parts.map((part, index) => <div key={index}><dt>{part.name}</dt>
+      {choose && (choose.categories.length > 0 || part.category_id) ? <dd className="explanation-category">{choose.suggested.some(category => category.id === part.category_id) && <span className="new-tag">New</span>}<CategorySelect label={`Category for ${part.name}`} value={part.category_id ?? ''} categories={choose.categories} suggested={choose.suggested} disabled={choose.disabled} onChange={id => choose.onCategory(index, id)} /></dd>
+        : !choose && part.category_id && <dd className="explanation-category is-text">{categoryName(sheet.categories, part.category_id) ?? 'Removed category'}</dd>}
+      <dd className="explanation-amount">{value(part.amount_minor)}</dd></div>)}
     {remainder > 0n && <div className="unexplained"><dt>Unexplained</dt><dd>{value(remainder.toString())}</dd></div>}
   </dl>;
 }

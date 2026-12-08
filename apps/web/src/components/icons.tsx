@@ -16,6 +16,9 @@ export const Redo = () => <Icon><path d="m15 5 5 5-5 5" /><path d="M20 10H10a6 6
 export const Repeat = () => <Icon size={13}><path d="M17 3l3 3-3 3" /><path d="M4 11V9a3 3 0 0 1 3-3h13" /><path d="M7 21l-3-3 3-3" /><path d="M20 13v2a3 3 0 0 1-3 3H4" /></Icon>;
 export const Moon = () => <Icon><path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z" /></Icon>;
 export const Sun = () => <Icon><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5" /></Icon>;
+export const Tag = () => <Icon size={13}><path d="M3 11.5V4h7.5L21 14.5 13.5 22 3 11.5Z" /><path d="M7.5 8h.01" strokeWidth="2.6" /></Icon>;
+export const Categories = () => <Icon><path d="M3 11.5V4h7.5L21 14.5 13.5 22 3 11.5Z" /><path d="M7.5 8h.01" strokeWidth="2.6" /></Icon>;
+export const Chart = () => <Icon><path d="M4 6h9M4 12h16M4 18h6" strokeWidth="3" /></Icon>;
 export const Explain = () => <Icon><path d="M4 6h16M4 12h16M4 18h10" /></Icon>;
 export const Sections = () => <Icon><path d="M4 5h16v5H4zM4 14h7v5H4zM15 14h5v5h-5z" /></Icon>;
 export const Download = () => <Icon><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></Icon>;

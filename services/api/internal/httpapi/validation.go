@@ -16,6 +16,7 @@ var requiredFields = map[string][]string{
 	"MonthlyUndoInput":     {"undo_token"},
 	"MonthlySectionInput":  {"name", "direction"},
 	"MonthlySectionRename": {"name"},
+	"MonthlyCategoryInput": {"name"},
 	"SettingsInput":        {"currency", "timezone"},
 	"MonthlyDraftEdit":     {"section_id", "name", "amount_minor", "note"},
 	"MonthlyDraftAccept":   {"sheet_version"},

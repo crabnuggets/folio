@@ -1,5 +1,9 @@
 import { test, expect, selectedMonth, signIn, sectionIds, noHorizontalOverflow, month, openMenu } from './fixtures';
 
+import type { Locator } from '@playwright/test';
+/** The amount beside one explanation. A row also holds its category list, so the row's text is more than a name and an amount. */
+const amountOf = (list: Locator, name: string) => list.locator('dt').filter({ hasText: new RegExp(`^${name}$`) }).locator('xpath=following-sibling::dd[last()]');
+
 test('explanations stay within the parent, support partial amounts, removal and Undo', async ({ page, backend }) => {
   await backend.add('Maybank XL Cashback', '128000', sectionIds.cards);
   await signIn(page);
@@ -75,8 +79,8 @@ test('credits are negative explanations that net against the charges, even on a 
   // Credits listed first must not be refused before the charges they offset.
   await fill([['Hotel refund', '-679.83'], ['Cashback', '-33.49'], ['Hotel', '2,000']]);
   await page.getByRole('button', { name: 'Save details', exact: true }).click();
-  await expect(summary).toContainText('Hotel refund−679.83');
-  await expect(summary).toContainText('Hotel2,000.00');
+  await expect(amountOf(summary, 'Hotel refund')).toHaveText('−679.83');
+  await expect(amountOf(summary, 'Hotel')).toHaveText('2,000.00');
   await expect(page.getByText('Unexplained', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Credit cards subtotal')).toHaveText('1,286.68');
   await parent.click();
@@ -90,7 +94,7 @@ test('credits are negative explanations that net against the charges, even on a 
   await page.getByRole('button', { name: 'Synthetic Mastercard', exact: true }).click();
   await fill([['Shoes', '120'], ['Shoes return', '-120']]);
   await page.getByRole('button', { name: 'Save details', exact: true }).click();
-  await expect(page.getByLabel('Explanations for Synthetic Mastercard', { exact: true })).toContainText('Shoes return−120.00');
+  await expect(amountOf(page.getByLabel('Explanations for Synthetic Mastercard', { exact: true }), 'Shoes return')).toHaveText('−120.00');
   const sheet = await backend.get<'MonthlySheet'>('/monthly-sheets/2026-10');
   const items = sheet.sections.flatMap(section => section.items);
   expect(items.find(item => item.name === 'Synthetic Visa')?.explanations?.map(entry => entry.amount_minor)).toEqual(['-67983', '-3349', '200000']);
@@ -113,7 +117,7 @@ test('a long list shows its top three charges until opened, and the sheet-wide s
   const close = page.getByRole('button', { name: 'Show top 3', exact: true });
   const shortList = async () => {
     await expect(summary.locator('dt')).toHaveText(['Shop', 'Phone', 'Books', '30 smaller charges', '2 credits', 'Unexplained']);
-    await expect(summary.locator('dd')).toHaveText(['456.48', '211.90', '169.00', '30.00', '−131.90', '125.16']);
+    await expect(summary.locator('dd.explanation-amount')).toHaveText(['456.48', '211.90', '169.00', '30.00', '−131.90', '125.16']);
   };
   await shortList();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');

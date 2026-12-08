@@ -26,7 +26,8 @@ test('amount Enter traverses both ways, Tab keeps page order, and Escape returns
   await expect(last).toBeEnabled(); await first.press('Escape'); await expect(page.getByRole('button', { name: 'Salary', exact: true })).toBeFocused();
   await page.keyboard.press('Enter'); await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
   await page.keyboard.press('Tab'); await expect(page.getByLabel('Note', { exact: true })).toBeFocused();
-  await page.keyboard.type('Keyboard note'); await page.keyboard.press('Tab'); await expect(page.getByRole('switch', { name: 'Repeat monthly' })).toBeFocused();
+  await page.keyboard.type('Keyboard note'); await page.keyboard.press('Tab'); await expect(page.getByLabel('Category', { exact: true })).toBeFocused();
+  await page.keyboard.press('Tab'); await expect(page.getByRole('switch', { name: 'Repeat monthly' })).toBeFocused();
   await page.keyboard.press('Tab'); await expect(page.getByRole('button', { name: 'Save details', exact: true })).toBeFocused();
   await page.keyboard.press('Tab'); await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();

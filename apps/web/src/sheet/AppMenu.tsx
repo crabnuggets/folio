@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { usePresence } from '../lib/motion';
 import { setShowAllExplanations, useShowAllExplanations } from '../lib/preferences';
-import { Download, Explain, More, Sections, SignOut } from '../components/icons';
+import { Categories, Chart, Download, Explain, More, Sections, SignOut } from '../components/icons';
 
-export function AppMenu({ signOutDisabled, sectionsDisabled, onSections, onExport, onLogout }: { signOutDisabled: boolean; sectionsDisabled: boolean; onSections(): void; onExport(): void; onLogout(): void }) {
+export function AppMenu({ signOutDisabled, sectionsDisabled, monthName, onSections, onCategories, onByCategory, onExport, onLogout }: { signOutDisabled: boolean; sectionsDisabled: boolean; monthName: string; onSections(): void; onCategories(): void; onByCategory(): void; onExport(): void; onLogout(): void }) {
   const [open, setOpen] = useState(false);
   const { mounted, closing } = usePresence(open);
   const root = useRef<HTMLDivElement>(null);
@@ -23,7 +23,10 @@ export function AppMenu({ signOutDisabled, sectionsDisabled, onSections, onExpor
       <ThemeToggle showLabel />
       <label className="menu-item menu-switch"><Explain /><span className="menu-switch-text">Show all explanations<small id="explanations-switch-hint" aria-hidden="true">Folio remembers this.</small></span><input type="checkbox" role="switch" aria-describedby="explanations-switch-hint" checked={showAll} onChange={event => setShowAllExplanations(event.target.checked)} /></label>
       <hr />
+      <button type="button" className="menu-item" disabled={sectionsDisabled} onClick={choose(onByCategory)}><Chart />{monthName} by category</button>
+      <hr />
       <button type="button" className="menu-item" disabled={sectionsDisabled} onClick={choose(onSections)}><Sections />Manage sections</button>
+      <button type="button" className="menu-item" disabled={sectionsDisabled} onClick={choose(onCategories)}><Categories />Categories</button>
       <button type="button" className="menu-item" title="Downloads a JSON file of your monthly sheets and proposals" onClick={choose(onExport)}><Download />Export data</button>
       <hr />
       <button type="button" className="menu-item" disabled={signOutDisabled} title={signOutDisabled ? 'Save or discard your changes to sign out' : undefined} onClick={choose(onLogout)}><SignOut />Sign out</button>

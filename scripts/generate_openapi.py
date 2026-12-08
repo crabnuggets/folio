@@ -72,14 +72,18 @@ add("Health", {"status": S})
 direction = {"type": "string", "enum": ["in", "out"]}
 label = {"type": "string", "enum": ["Amount", "Bill amount"]}
 monthly_fields = {"section_id": ID, "name": {"type": "string", "minLength": 1, "maxLength": 120}, "amount_minor": nullable(AMOUNT), "note": S, "repeat_monthly": BOOL, "usual_amount_minor": nullable(AMOUNT)}
-add("MonthlyItemInput", {**monthly_fields, "item_id": nullable(ID)}, ["section_id", "name", "amount_minor"])
-add("MonthlyExplanation", {"name": monthly_fields["name"], "amount_minor": AMOUNT}, description="A named nonzero amount explaining part of one monthly outgoing item. A negative amount is a credit, such as a refund or cashback. No nesting. The net sum cannot exceed the parent monthly amount.")
+category_name = {"type": "string", "minLength": 1, "maxLength": 60}
+add("MonthlyCategory", {"id": ID, "name": category_name}, description="What money was for, across sections and months. An item or an explanation takes at most one.")
+add("MonthlyCategoryInput", {"name": category_name})
+CATEGORY_CHOICE = {"anyOf": [copy.deepcopy(ID), {"type": "string", "const": ""}], "description": "One of the owner's category IDs, or an empty string for no category. Omit to keep the current category."}
+add("MonthlyItemInput", {**monthly_fields, "item_id": nullable(ID), "category_id": CATEGORY_CHOICE}, ["section_id", "name", "amount_minor"])
+add("MonthlyExplanation", {"name": monthly_fields["name"], "amount_minor": AMOUNT, "category_id": {**ID, "description": "The explanation's category. Without one it counts under its item's category."}}, ["name", "amount_minor"], description="A named nonzero amount explaining part of one monthly outgoing item. A negative amount is a credit, such as a refund or cashback. No nesting. The net sum cannot exceed the parent monthly amount.")
 explanations = array(ref("MonthlyExplanation"))
-add("MonthlyItemUpdate", {**monthly_fields, "explanations": {**explanations, "description": "Replaces this month's explanations when supplied. An empty array removes all explanations. Omit to preserve existing explanations."}}, list(monthly_fields))
-add("MonthlyItem", {"id": ID, **monthly_fields, "recurrence_since": {**nullable(MONTH), "description": "Month the item's current recurrence settings (repeat_monthly, usual_amount_minor and section) started."}, "explanations": explanations, "unexplained_minor": {**AMOUNT, "description": "Remaining amount, present only when explanations exist and their net sum is less than the parent amount."}}, ["id", *monthly_fields, "recurrence_since"])
+add("MonthlyItemUpdate", {**monthly_fields, "explanations": {**explanations, "description": "Replaces this month's explanations when supplied. An empty array removes all explanations. Omit to preserve existing explanations."}, "category_id": CATEGORY_CHOICE}, list(monthly_fields))
+add("MonthlyItem", {"id": ID, **monthly_fields, "recurrence_since": {**nullable(MONTH), "description": "Month the item's current recurrence settings (repeat_monthly, usual_amount_minor and section) started."}, "category_id": {**nullable(ID), "description": "The item's category in every month. It covers the whole amount, or the part its explanations leave without a category."}, "explanations": explanations, "unexplained_minor": {**AMOUNT, "description": "Remaining amount, present only when explanations exist and their net sum is less than the parent amount."}}, ["id", *monthly_fields, "recurrence_since", "category_id"])
 add("MonthlySectionDefinition", {"id": ID, "name": S, "direction": direction, "amount_label": label})
 add("MonthlySection", {**SCHEMAS["MonthlySectionDefinition"]["properties"], "total_minor": AMOUNT, "missing_count": {"type": "integer", "minimum": 0}, "items": array(ref("MonthlyItem"))})
-add("MonthlySheet", {"month": MONTH, "version": VERSION, "currency": CURRENCY, "currency_exponent": {"type": "integer", "minimum": 0, "maximum": 4}, "currency_locked": BOOL, "undo_token": nullable(ID), "money_in_minor": AMOUNT, "money_out_minor": AMOUNT, "remainder_minor": AMOUNT, "missing_count": {"type": "integer", "minimum": 0}, "sections": array(ref("MonthlySection"))})
+add("MonthlySheet", {"month": MONTH, "version": VERSION, "currency": CURRENCY, "currency_exponent": {"type": "integer", "minimum": 0, "maximum": 4}, "currency_locked": BOOL, "undo_token": nullable(ID), "money_in_minor": AMOUNT, "money_out_minor": AMOUNT, "remainder_minor": AMOUNT, "missing_count": {"type": "integer", "minimum": 0}, "sections": array(ref("MonthlySection")), "categories": {**array(ref("MonthlyCategory")), "description": "The owner's categories, by name."}})
 add("MonthlyItemSuggestion", {"id": ID, "name": S, "section_id": ID, "section_name": S, "direction": direction, "repeat_monthly": BOOL, "usual_amount_minor": nullable(AMOUNT), "current_month_item_id": nullable(ID)})
 add("MonthlyItemSuggestions", {"items": array(ref("MonthlyItemSuggestion"))})
 add("MonthlyUsualInput", {"section_id": nullable(ID)}, [])
@@ -87,20 +91,22 @@ add("MonthlyUndoInput", {"undo_token": ID})
 add("MonthlySectionInput", {"name": {"type": "string", "minLength": 1, "maxLength": 120}, "direction": direction})
 add("MonthlySectionRename", {"name": {"type": "string", "minLength": 1, "maxLength": 120}})
 add("MonthlyPreference", {"month": MONTH, "section_id": ID, "repeat_monthly": BOOL, "usual_amount_minor": nullable(AMOUNT)})
-add("MonthlyItemIdentity", {"id": ID, "name": S, "direction": direction, "aliases": array(S), "preferences": array(ref("MonthlyPreference"))})
+add("MonthlyItemIdentity", {"id": ID, "name": S, "direction": direction, "aliases": array(S), "preferences": array(ref("MonthlyPreference")), "category_id": ID}, ["id", "name", "direction", "aliases", "preferences"])
 add("MonthlyStoredRow", {"item_id": ID, "section_id": ID, "amount_minor": nullable(AMOUNT), "note": S, "removed": BOOL, "generated": BOOL, "touched": BOOL})
 SCHEMAS["MonthlyStoredRow"]["properties"]["explanations"] = explanations
-monthly_data = {"sections": array(ref("MonthlySectionDefinition")), "items": {"type": "object", "additionalProperties": ref("MonthlyItemIdentity")}, "rows": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": ref("MonthlyStoredRow")}}}
+monthly_data = {"sections": array(ref("MonthlySectionDefinition")), "categories": array(ref("MonthlyCategory")), "items": {"type": "object", "additionalProperties": ref("MonthlyItemIdentity")}, "rows": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": ref("MonthlyStoredRow")}}}
 add("MonthlySheetData", monthly_data)
 add("MonthlyStoredUndo", {"token": ID, "version": VERSION, "before": ref("MonthlySheetData")})
 add("MonthlySheetState", {**monthly_data, "version": VERSION, "currency_locked": BOOL, "undo": nullable(ref("MonthlyStoredUndo"))})
 draft_fields = {"month": MONTH, "section_id": ID, "name": {"type":"string","minLength":1,"maxLength":120}, "amount_minor": {**nullable(AMOUNT), "description": "Proposed amount for the month. Blank only for a monthly recurring item proposed without one, and for a recurring item change."}, "note": S, "evidence": S, "source_id": S, "external_id": S, "sheet_version": VERSION, "explanations": {**explanations, "description": "Breakdown of a money-out proposal, copied to the item when accepted. The sum cannot exceed amount_minor."}, "repeat_monthly": {**BOOL, "description": "Makes a new item a monthly recurring item from month. For a recurring item change, whether the item repeats after the change."}, "usual_amount_minor": {**nullable(AMOUNT), "description": "Usual amount suggested for the recurring item. Requires repeat_monthly."}}
-add("MonthlyDraftInput", draft_fields)
-add("MonthlyAmendment", {"item_id": ID, "base_amount_minor": AMOUNT, "base_explanations": explanations}, description="The entered amount and explanations an amendment was proposed against. Acceptance replaces them and is refused once they differ.")
+draft_category = {"category_id": {**ID, "description": "Category proposed for the item itself: one of the owner's, or one of the proposal's new_categories."}}
+add("MonthlyDraftInput", {**draft_fields, **draft_category}, list(draft_fields))
+add("MonthlyAmendment", {"item_id": ID, "base_amount_minor": AMOUNT, "base_explanations": explanations, "base_category_id": ID}, ["item_id", "base_amount_minor", "base_explanations"], description="The entered amount and explanations an amendment was proposed against. Acceptance replaces them and is refused once they differ.")
 add("MonthlyRecurrenceChange", {"item_id": ID, "base_section_id": ID, "base_repeat_monthly": BOOL, "base_usual_amount_minor": nullable(AMOUNT)}, description="The recurrence settings a recurring item change was proposed against. The proposal's section_id, repeat_monthly and usual_amount_minor hold the settings from its month onward. Acceptance is refused once the base settings differ.")
-resource("MonthlyDraft", "MonthlyDraftInput", {"amendment":nullable(ref("MonthlyAmendment")), "recurrence_change":nullable(ref("MonthlyRecurrenceChange")), "state":{"type":"string","enum":["pending","accepted","rejected"]}, "accepted_item_id":nullable(ID), "proposal_hash":S})
+resource("MonthlyDraft", "MonthlyDraftInput", {"amendment":nullable(ref("MonthlyAmendment")), "recurrence_change":nullable(ref("MonthlyRecurrenceChange")), "state":{"type":"string","enum":["pending","accepted","rejected"]}, "accepted_item_id":nullable(ID), "proposal_hash":S, "new_categories": {**array(ref("MonthlyCategory")), "description": "Categories the proposal suggests that the owner did not have when it was made. Accepting adds the ones it still uses."}})
+SCHEMAS["MonthlyDraft"]["required"] = [key for key in SCHEMAS["MonthlyDraft"]["required"] if key not in ("category_id", "new_categories")]
 draft_edit = ["section_id","name","amount_minor","note"]
-add("MonthlyDraftEdit", {**{key:draft_fields[key] for key in draft_edit}, "explanations": {**explanations, "description": "Replaces the proposal's breakdown when supplied. An empty array removes it. Omit to keep it."}}, draft_edit)
+add("MonthlyDraftEdit", {**{key:draft_fields[key] for key in draft_edit}, "explanations": {**explanations, "description": "Replaces the proposal's breakdown when supplied. An empty array removes it. Omit to keep it."}, "category_id": CATEGORY_CHOICE}, draft_edit)
 add("MonthlyDraftAccept", {"sheet_version":VERSION})
 for name in ["MonthlyDraft", "Audit"]:
     add(name + "Page", {"items": array(ref(name)), "next_cursor": nullable(ID)})
@@ -173,6 +179,9 @@ operation("/monthly-sheets/{month}/usual-amounts", "post", "useMonthlyUsualAmoun
 operation("/monthly-sheets/{month}/undo", "post", "undoMonthlySheet", "MonthlySheet", "MonthlyUndoInput", version=True)
 operation("/monthly-sheets/{month}/sections", "post", "createMonthlySection", "MonthlySheet", "MonthlySectionInput", version=True)
 operation("/monthly-sheets/{month}/sections/{id}", "put", "renameMonthlySection", "MonthlySheet", "MonthlySectionRename", version=True)
+operation("/monthly-sheets/{month}/categories", "post", "createMonthlyCategory", "MonthlySheet", "MonthlyCategoryInput", version=True)
+operation("/monthly-sheets/{month}/categories/{id}", "put", "renameMonthlyCategory", "MonthlySheet", "MonthlyCategoryInput", version=True)
+operation("/monthly-sheets/{month}/categories/{id}/remove", "post", "removeMonthlyCategory", "MonthlySheet", "EmptyInput", version=True)
 operation("/monthly-item-suggestions", "get", "suggestMonthlyItems", "MonthlyItemSuggestions")
 PATHS["/monthly-item-suggestions"]["get"]["parameters"] = [{"name": "month", "in": "query", "required": True, "schema": MONTH}, {"name": "section_id", "in": "query", "required": True, "schema": ID}, {"name": "q", "in": "query", "schema": S}]
 for name in ["healthz", "readyz"]:

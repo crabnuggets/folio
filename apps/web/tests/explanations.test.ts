@@ -35,3 +35,16 @@ it('does not hide anything when three charges or fewer would be shown anyway', (
 it('draws no share bars on a zero bill', () => {
   expect(summarizeExplanations(parts(['Shoes', '12000'], ['Shoes return', '-12000']), '0', '0', false).rows.map(row => row.share)).toEqual([undefined, undefined]);
 });
+
+it('keeps the lines still without a category in view once a bill has categories', () => {
+  const tagged = card.map((part, index) => index === 0 || index === 6 ? part : { ...part, category_id: 'c' });
+  for (const open of [false, true]) {
+    const { rows } = summarizeExplanations(tagged, '86064', '0', open);
+    expect(rows.slice(-2).map(row => [row.name, row.heading, row.index])).toEqual([['Cafe', true, 0], ['Bus', false, 6]]);
+    expect(rows.reduce((total, row) => total + row.minor, 0n)).toBe(86064n);
+  }
+  // The top three and the roll-ups come from the lines that have a category.
+  expect(shape(summarizeExplanations(tagged, '86064', '0', false).rows)).toEqual([['Shop', '45648'], ['Phone', '21190'], ['Books', '16900'], ['Hotel', '13970'], ['2 credits', '-13190'], ['Cafe', '1290'], ['Bus', '256']]);
+  // A bill with no categories at all lists nothing separately.
+  expect(summarizeExplanations(card, '86064', '0', false).rows.some(row => row.heading)).toBe(false);
+});

@@ -1,9 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { errorMessage, type ApiClient, type S } from '../lib/api';
+import { ApiError, errorMessage, type ApiClient, type S } from '../lib/api';
 import { formatMoney, groupAmount, monthNames, moneyInput, parseMoney } from '../lib/money';
-import { Check, Close, Plus, Repeat } from '../components/icons';
+import { Check, Close, Plus, Repeat, Tag } from '../components/icons';
 import { flash, Reveal } from '../lib/motion';
 import { Explanations, type ExplanationChoice } from './Explanations';
+import { CategorySelect, categoryName } from './categories';
 import { amount, findItem, updateInput, validateExplanations, type Item, type Job, type Perform, type Section, type Sheet, type Toast } from './shared';
 
 export function ItemRow({ fresh = false, item, section, sheet, api, available, locked, failed, status, feedback, perform, markDirty, notify }: {
@@ -62,11 +63,24 @@ export function ItemRow({ fresh = false, item, section, sheet, api, available, l
   const entered = (() => { try { return groupAmount(moneyInput(amount(value, sheet.currency_exponent), sheet.currency_exponent)); } catch { return value.trim(); } })();
   const discard = () => { edited.current = false; markDirty(item.id, false); setValue(moneyInput(item.amount_minor, sheet.currency_exponent)); setError(''); requestAnimationFrame(() => document.getElementById(`item-${item.id}`)?.focus()); };
   const closeDetails = () => { detailsDirty.current = false; setDetails(false); requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById(`item-${item.id}`)?.focus(); }); };
+  const category = categoryName(sheet.categories, item.category_id);
+  // An explanation's category saves on its own, against the latest saved list.
+  const setExplanationCategory = (index: number, categoryId: string) => {
+    const part = item.explanations?.[index];
+    if (!part) return;
+    void perform(item.id, latest => {
+      const saved = findItem(latest, item.id);
+      const parts = saved?.explanations ?? [];
+      if (parts[index]?.name !== part.name || parts[index]?.amount_minor !== part.amount_minor) throw new ApiError(412, 'STALE_VERSION', 'This item changed somewhere else. Choose the category again.');
+      const explanations = parts.map((entry, position) => position === index ? { name: entry.name, amount_minor: entry.amount_minor, ...(categoryId ? { category_id: categoryId } : {}) } : entry);
+      return api.command<'MonthlySheet'>(`/monthly-sheets/${sheet.month}/items/${item.id}`, { ...updateInput(saved), explanations }, { method: 'PUT', version: latest.version });
+    });
+  };
   const movedTo = current ? `Moved to ${sheet.sections.find(section => section.id === current.section_id)?.name} in another tab.` : 'Removed in another tab.';
   return <div className={`sheet-row${details ? ' is-open' : ''}${arrived ? ' is-fresh' : ''}`} data-item={item.id}>
     <div className="item-cell">
       <button type="button" id={`item-${item.id}`} className="item-name" aria-expanded={details} title={details ? undefined : 'Item details'} onClick={event => { if (!details) { openedByTouch.current = event.detail > 0 && Boolean(window.matchMedia?.('(pointer: coarse)').matches); setDetails(true); } else if (!detailsDirty.current) closeDetails(); }}>{item.name}</button>
-      <div className="item-meta">{item.repeat_monthly && <span className="meta-monthly"><Repeat />Monthly</span>}{status}</div>
+      <div className="item-meta">{item.repeat_monthly && <span className="meta-monthly"><Repeat />Monthly</span>}{category && <span className="meta-monthly meta-category"><Tag />{category}</span>}{status}</div>
       {item.note && !details && <span className="item-note">{item.note}</span>}
     </div>
     <div className="amount-cell">
@@ -93,7 +107,7 @@ export function ItemRow({ fresh = false, item, section, sheet, api, available, l
     {feedback(edited.current ? `Totals still use ${item.amount_minor == null ? 'a blank amount' : formatMoney(item.amount_minor, sheet.currency, sheet.currency_exponent)}.` : undefined)}
     {reviewEdit && <div className="row-notice is-review">{placementChanged ? <>{movedTo} Your unsaved edits remain here. Save to reapply or discard them. Latest saved amount: {saved}</> : <>Your entry: {entered || 'blank'}. Latest saved: {saved}.</>}<div className="actions"><button type="button" className="primary" onClick={() => save(true)} disabled={!available}>{!current ? 'Restore and reapply amount' : placementChanged ? 'Save amount' : entered ? `Keep my ${entered}` : 'Keep blank'}</button><button type="button" className="quiet" data-discard-amount={item.id} onClick={discard}>{placementChanged ? 'Discard edit' : item.amount_minor == null ? 'Use saved blank' : `Use saved ${groupAmount(moneyInput(item.amount_minor, sheet.currency_exponent))}`}</button></div></div>}
     {placementChanged && !reviewEdit && <p className="row-notice is-review">{movedTo} Your unsaved edits remain here. Save to reapply or discard them.</p>}
-    {!details && Boolean(item.explanations?.length) && <Explanations label={`Explanations for ${item.name}`} parts={item.explanations!} amountMinor={item.amount_minor} unexplainedMinor={item.unexplained_minor} exponent={sheet.currency_exponent} choice={explanationChoice} onChoice={setExplanationChoice} />}
+    {!details && Boolean(item.explanations?.length) && <Explanations label={`Explanations for ${item.name}`} parts={item.explanations!} amountMinor={item.amount_minor} unexplainedMinor={item.unexplained_minor} exponent={sheet.currency_exponent} choice={explanationChoice} onChoice={setExplanationChoice} categories={sheet.categories} disabled={locked || !available || edited.current || !current} onCategory={setExplanationCategory} />}
     <Reveal open={details}><ItemDetails item={item} sheet={sheet} api={api} perform={perform} saveEdit={saveEdit} disabled={locked || !available || edited.current} blockedByAmount={edited.current} focusName={!openedByTouch.current} markDirty={(key, value) => { detailsDirty.current = value; markDirty(key, value); }} onClose={closeDetails} clean={clean} notify={notify} /></Reveal>
   </div>;
 }
@@ -107,7 +121,8 @@ function ItemDetails({ item, sheet, api, perform, saveEdit, disabled, blockedByA
   const [note, setNote] = useState(item.note);
   const [repeat, setRepeat] = useState(item.repeat_monthly);
   const [usual, setUsual] = useState(moneyInput(item.usual_amount_minor, sheet.currency_exponent));
-  const [explanations, setExplanations] = useState(() => (item.explanations ?? []).map((entry, key) => ({ key, name: entry.name, value: moneyInput(entry.amount_minor, sheet.currency_exponent) })));
+  const [category, setCategory] = useState(item.category_id ?? '');
+  const [explanations, setExplanations] = useState(() => (item.explanations ?? []).map((entry, key) => ({ key, name: entry.name, value: moneyInput(entry.amount_minor, sheet.currency_exponent), category: entry.category_id ?? '' })));
   const nextExplanationKey = useRef(explanations.length);
   const [error, setError] = useState('');
   const dirtyKey = `${item.id}-details`;
@@ -123,9 +138,9 @@ function ItemDetails({ item, sheet, api, perform, saveEdit, disabled, blockedByA
     event.preventDefault(); setError('');
     try {
       const usualMinor = repeat && usual.trim() ? amount(usual, sheet.currency_exponent) : null;
-      const entries = explanations.map(entry => ({ name: entry.name, amount_minor: parseMoney(entry.value, sheet.currency_exponent) }));
+      const entries = explanations.map(entry => ({ name: entry.name, amount_minor: parseMoney(entry.value, sheet.currency_exponent), ...(entry.category ? { category_id: entry.category } : {}) }));
       if (changedFields.current.has('explanations')) validateExplanations(item.amount_minor, entries);
-      const edits = { name, note, repeat_monthly: repeat, usual_amount_minor: usualMinor, explanations: entries };
+      const edits = { name, note, repeat_monthly: repeat, usual_amount_minor: usualMinor, explanations: entries, category_id: category };
       saveEdit(latest => {
         const input = updateInput(findItem(latest, item.id));
         for (const field of Object.keys(edits) as (keyof typeof edits)[]) if (changedFields.current.has(field)) Object.assign(input, { [field]: edits[field] });
@@ -138,6 +153,8 @@ function ItemDetails({ item, sheet, api, perform, saveEdit, disabled, blockedByA
       <div className="details-fields">
         <div className="field"><label htmlFor={`${inputId}-name`}>Name</label><input id={`${inputId}-name`} autoFocus={focusName} value={name} required onChange={event => { setName(event.target.value); changed('name'); }} /></div>
         <div className="field"><label htmlFor={`${inputId}-note`}>Note</label><textarea id={`${inputId}-note`} rows={1} value={note} onChange={event => { setNote(event.target.value); changed('note'); }} /></div>
+        {(sheet.categories.length > 0 || category) && <div className="field"><label htmlFor={`${inputId}-category`}>Category</label><CategorySelect id={`${inputId}-category`} value={category} categories={sheet.categories} onChange={value => { setCategory(value); changed('category_id'); }} />
+          <small>{out ? 'Counts the whole amount, in every month. An explanation with its own category counts under that one.' : 'Counts the whole amount, in every month.'}</small></div>}
         <div className="switch-field"><div><label htmlFor={`${inputId}-repeat`}>Repeat monthly</label><small id={`${inputId}-repeat-hint`}>{repeat ? 'Appears each month. Enter the amount when you know it.' : item.repeat_monthly ? "Won't appear from next month, once saved." : 'Only this month.'}</small></div>
           <input id={`${inputId}-repeat`} type="checkbox" role="switch" aria-describedby={`${inputId}-repeat-hint`} checked={repeat} onChange={event => { setRepeat(event.target.checked); changed('repeat_monthly'); changed('usual_amount_minor'); }} /></div>
         {repeat && <div className="inline-field"><div><label htmlFor={`${inputId}-usual`}>Usual amount</label><small id={`${inputId}-usual-hint`}>A suggestion. Amounts already entered stay.</small></div><input id={`${inputId}-usual`} aria-describedby={`${inputId}-usual-hint`} className="amount-input" inputMode="decimal" placeholder="None" value={usual} onChange={event => { setUsual(event.target.value); changed('usual_amount_minor'); }} /></div>}
@@ -147,6 +164,7 @@ function ItemDetails({ item, sheet, api, perform, saveEdit, disabled, blockedByA
         {explanations.map((entry, index) => <div className="explanation-fields" key={entry.key}>
           <label className="sr-only" htmlFor={`${inputId}-explanation-${entry.key}`}>Explanation {index + 1}</label><input id={`${inputId}-explanation-${entry.key}`} required maxLength={120} placeholder="What it was" value={entry.name} onChange={event => { setExplanations(previous => previous.map(value => value.key === entry.key ? { ...value, name: event.target.value } : value)); changed('explanations'); setError(''); }} />
           <label className="sr-only" htmlFor={`${inputId}-explanation-amount-${entry.key}`}>Explanation {index + 1} amount</label><input id={`${inputId}-explanation-amount-${entry.key}`} className="amount-input" required placeholder="0.00" value={entry.value} onChange={event => { setExplanations(previous => previous.map(value => value.key === entry.key ? { ...value, value: event.target.value } : value)); changed('explanations'); setError(''); }} />
+          {(sheet.categories.length > 0 || entry.category) && <CategorySelect label={`Explanation ${index + 1} category`} value={entry.category} categories={sheet.categories} onChange={value => { setExplanations(previous => previous.map(row => row.key === entry.key ? { ...row, category: value } : row)); changed('explanations'); }} />}
           <button type="button" className="icon-button quiet" aria-label={`Remove explanation ${index + 1}`} onClick={() => {
             const remaining = explanations.filter(value => value.key !== entry.key);
             const adjacent = remaining[Math.min(index, remaining.length - 1)];
@@ -156,7 +174,7 @@ function ItemDetails({ item, sheet, api, perform, saveEdit, disabled, blockedByA
         </div>)}
         <button id={`${inputId}-add-explanation`} type="button" className="sheet-button" disabled={item.amount_minor == null} onClick={() => {
           const key = nextExplanationKey.current++;
-          setExplanations(previous => [...previous, { key, name: '', value: '' }]); changed('explanations');
+          setExplanations(previous => [...previous, { key, name: '', value: '', category: '' }]); changed('explanations');
           requestAnimationFrame(() => document.getElementById(`${inputId}-explanation-${key}`)?.focus());
         }}><Plus />Add explanation</button>
       </fieldset>}

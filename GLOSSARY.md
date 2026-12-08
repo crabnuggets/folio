@@ -20,6 +20,10 @@ The amount assigned to an item for a reporting month. For a credit card, this is
 A named part of a money-out item's monthly amount, such as one charge on a card bill. A negative explanation is a credit, such as a refund, cashback or rebate. Explanations can add up to less than the monthly amount, but not more, and they never change totals.
 _Avoid_: Netting a credit off a charge.
 
+**Category**:
+What an amount was for, such as groceries, travel or salary. An item or an explanation takes at most one. An explanation without its own category counts under its item's, as does whatever the explanations leave unexplained. Categories never change totals, and a section is still the item's place on the sheet.
+_Avoid_: Tag, label, budget.
+
 **Monthly remainder**:
 The monthly sheet's entered incoming amounts minus its entered outgoing amounts, including savings and investment contributions. It is not a bank balance or a measure of consumption.
 

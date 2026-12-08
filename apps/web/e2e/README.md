@@ -17,6 +17,8 @@ One worker keeps resets isolated. All names, amounts and tokens are synthetic.
 
 Coverage runs on desktop and touch phone projects:
 
+- categories.spec.ts chooses a category on an item and on an explanation, checks
+  the month by category, and adds, renames, removes and restores a category.
 - worked-month.spec.ts enters a complete month and checks Go totals and export,
   recurring blank rows, usual amounts, explicit zero, skip, Undo and stop.
 - financial.spec.ts reuses saved history with keyboard or touch, retains typed

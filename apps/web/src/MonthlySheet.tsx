@@ -10,7 +10,9 @@ import { SummaryBars } from './components/SummaryBars';
 import { MonthlyDraftReview } from './MonthlyDraftReview';
 import { AddItem } from './sheet/AddItem';
 import { AppMenu } from './sheet/AppMenu';
+import { CategorySummary } from './sheet/CategorySummary';
 import { ItemRow } from './sheet/ItemRow';
+import { ManageCategories } from './sheet/ManageCategories';
 import { ManageSections } from './sheet/ManageSections';
 import { currentMonth, findItem, type Item, type Job, type Perform, type Section, type Sheet, type Toast } from './sheet/shared';
 
@@ -45,6 +47,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
   const [addSection, setAddSection] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [managing, setManaging] = useState(false);
+  const [categoryDialog, setCategoryDialog] = useState<'manage' | 'summary'>();
   const [summaryElement, setSummaryElement] = useState<HTMLElement | null>(null);
   const [summaryVisible, setSummaryVisible] = useState(true);
   const [draftDirty, setDraftDirty] = useState(false);
@@ -230,7 +233,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
       <div className="topbar-tools">
         {failed ? <button type="button" className="save-status is-failed" onClick={() => document.querySelector('.row-notice.is-error')?.scrollIntoView?.({ block: 'center' })}><Alert />{status}</button> : <span className={`save-status${status === 'All changes saved' ? ' is-saved' : ' is-pending'}${status === 'All changes saved' && !hasEntries || !sheet && loading ? ' is-idle' : ''}`} role="status">{status === 'All changes saved' && <Check />}{status}</span>}
         {(['undo', 'redo'] as const).map(action => <button type="button" key={action} className="icon-button" aria-label={action === 'undo' ? 'Undo' : 'Redo'} title={action === 'undo' ? 'Undo' : 'Redo'} disabled={blocked || !available || !sheet?.undo_token || (action === 'redo' ? redoToken !== sheet.undo_token : redoToken === sheet.undo_token)} onClick={() => void history(action)}>{action === 'undo' ? <Undo /> : <Redo />}</button>)}
-        <AppMenu signOutDisabled={blocked || loading} sectionsDisabled={!sheet || Boolean(leaving)} onSections={() => setManaging(true)} onLogout={onLogout} onExport={async () => {
+        <AppMenu signOutDisabled={blocked || loading} sectionsDisabled={!sheet || Boolean(leaving)} monthName={monthNames[Number((leaving?.month ?? month).slice(5)) - 1]} onSections={() => setManaging(true)} onCategories={() => setCategoryDialog('manage')} onByCategory={() => setCategoryDialog('summary')} onLogout={onLogout} onExport={async () => {
           try {
             const result = await api.get<'Export'>('/exports');
             const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
@@ -285,6 +288,16 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
           </div>)}</div>
           <footer className="sheet-footer">All amounts in {sheet.currency}.</footer>
           <Presence open={managing}><ManageSections sheet={sheet} disabled={blocked || !available} perform={perform} api={api} feedback={key => feedback(key)} onClose={() => setManaging(false)} /></Presence>
+          <Presence open={categoryDialog === 'manage'}><ManageCategories sheet={sheet} disabled={blocked || !available} perform={perform} api={api} feedback={key => feedback(key)} undo={() => history('undo')} onClose={() => setCategoryDialog(undefined)} /></Presence>
+          <Presence open={categoryDialog === 'summary'}><CategorySummary sheet={sheet} onClose={() => setCategoryDialog(undefined)} onChoose={() => {
+            setCategoryDialog(undefined);
+            // Closing the dialog returns focus to the menu first; then go to the first line without a category.
+            setTimeout(() => {
+              const loose = sheet.sections.flatMap(section => section.items).find(item => item.amount_minor != null && !item.category_id && (!item.explanations?.length || item.unexplained_minor != null));
+              const field = document.querySelector<HTMLElement>('.sheet-row .category-select.is-blank:not(:disabled)') ?? (loose ? document.getElementById(`item-${loose.id}`) : null);
+              field?.scrollIntoView?.({ block: 'center' }); field?.focus({ preventScroll: true });
+            }, 320);
+          }} /></Presence>
         </>}
       </div></main>
     </div>

@@ -174,11 +174,16 @@ func TestMCPAuthenticatedStreamableToolsAndUIAcceptance(t *testing.T) {
 	if sheet["money_out_minor"] != "0" {
 		t.Fatal("empty totals")
 	}
-	input := map[string]any{"month": "2026-11", "section_id": cardSection, "name": "MCP card", "amount_minor": "1250", "note": "Test", "evidence": "Synthetic source", "source_id": "test:mcp", "external_id": "one", "sheet_version": sheet["version"], "explanations": []map[string]any{{"name": "Grocer", "amount_minor": "1000"}}}
+	input := map[string]any{"month": "2026-11", "section_id": cardSection, "name": "MCP card", "amount_minor": "1250", "note": "Test", "evidence": "Synthetic source", "source_id": "test:mcp", "external_id": "one", "sheet_version": sheet["version"], "explanations": []map[string]any{{"name": "Grocer", "amount_minor": "1000", "category": "groceries"}}}
 	created := call("create_monthly_item_draft", input)
 	draft := created["draft"].(map[string]any)
 	if parts := draft["explanations"].([]any); created["outcome"] != "created" || len(parts) != 1 || parts[0].(map[string]any)["amount_minor"] != "1000" {
 		t.Fatalf("breakdown not stored: %v", created)
+	}
+	// A category is proposed by name and stored as the owner's category.
+	const groceries = "00000000-0000-4000-8000-000000000107"
+	if categories := sheet["categories"].([]any); len(categories) != 18 || draft["explanations"].([]any)[0].(map[string]any)["category_id"] != groceries || draft["new_categories"] != nil {
+		t.Fatalf("category not resolved: %v", created)
 	}
 	retry := call("create_monthly_item_draft", input)
 	if draft["id"] != retry["draft"].(map[string]any)["id"] || draft["state"] != "pending" || retry["outcome"] != "already_proposed" {
@@ -241,8 +246,13 @@ func TestMCPAuthenticatedStreamableToolsAndUIAcceptance(t *testing.T) {
 			}
 		}
 	}
-	amended := call("propose_monthly_item_amendment", map[string]any{"month": "2026-11", "item_id": itemID, "amount_minor": "1250", "note": "Adds the cafe charge and its refund", "evidence": "Synthetic source", "source_id": "test:mcp", "external_id": "one-detail", "sheet_version": sheet["version"], "explanations": []map[string]any{{"name": "Grocer", "amount_minor": "1000"}, {"name": "Cafe", "amount_minor": "300"}, {"name": "Cafe refund", "amount_minor": "-50"}}})
+	amended := call("propose_monthly_item_amendment", map[string]any{"month": "2026-11", "item_id": itemID, "amount_minor": "1250", "note": "Adds the cafe charge and its refund", "evidence": "Synthetic source", "source_id": "test:mcp", "external_id": "one-detail", "sheet_version": sheet["version"], "explanations": []map[string]any{{"name": "Grocer", "amount_minor": "1000"}, {"name": "Cafe", "amount_minor": "300", "category": "Coffee"}, {"name": "Cafe refund", "amount_minor": "-50"}}})
 	amendment := amended["draft"].(map[string]any)
+	// The amendment keeps the category Grocer already has, and suggests one the owner lacks.
+	suggested := amendment["new_categories"].([]any)[0].(map[string]any)
+	if parts := amendment["explanations"].([]any); suggested["name"] != "Coffee" || parts[0].(map[string]any)["category_id"] != groceries || parts[1].(map[string]any)["category_id"] != suggested["id"] {
+		t.Fatalf("amendment categories: %v", amended)
+	}
 	if base := amendment["amendment"].(map[string]any); amended["outcome"] != "created" || base["item_id"] != itemID || base["base_amount_minor"] != "1250" || amendment["name"] != "MCP card" {
 		t.Fatalf("amendment not staged: %v", amended)
 	}
@@ -258,6 +268,9 @@ func TestMCPAuthenticatedStreamableToolsAndUIAcceptance(t *testing.T) {
 	entered, _ = state.GetMonthlySheet("2026-11")
 	if entered.MoneyOutMinor != 1250 || state.MonthlySheet.Rows["2026-11"][itemID].Explanations[1].Name != "Cafe" || state.MonthlySheet.Rows["2026-11"][itemID].Explanations[2].AmountMinor != -50 {
 		t.Fatal("amendment did not add the explanations and credit")
+	}
+	if entered.Categories[2].Name != "Coffee" || state.MonthlySheet.Rows["2026-11"][itemID].Explanations[1].CategoryID != suggested["id"] {
+		t.Fatal("accepting the amendment did not add the suggested category")
 	}
 	// A monthly recurring item: added blank, visible in unopened months, then changed.
 	const recurringSection = "00000000-0000-4000-8000-000000000003"
