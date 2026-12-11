@@ -50,7 +50,7 @@ func (s *State) monthlyComparison(month, id string, row MonthlyStoredRow) *Month
 	}
 	average := Money(roundedQuotient(sum, n).Int64())
 	result := &MonthlyComparison{AverageMinor: average, Months: months, DifferenceMinor: *row.AmountMinor - average}
-	if sum.Sign() > 0 {
+	if average > 0 {
 		if percent := roundedQuotient(share, sum); percent.IsInt64() {
 			value := int(percent.Int64())
 			result.Percent = &value
