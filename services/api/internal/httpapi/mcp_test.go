@@ -138,7 +138,7 @@ func TestMCPAuthenticatedStreamableToolsAndUIAcceptance(t *testing.T) {
 	}
 	defer session.Close()
 	tools, err := session.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 5 {
+	if err != nil || len(tools.Tools) != 6 {
 		t.Fatalf("tools: %+v %v", tools, err)
 	}
 	required := map[string]string{}
@@ -325,6 +325,30 @@ func TestMCPAuthenticatedStreamableToolsAndUIAcceptance(t *testing.T) {
 	}
 	if pending := call("list_pending_monthly_drafts", map[string]any{"month": "2027-01"}); len(pending["items"].([]any)) != 1 {
 		t.Fatal("recurring item change not listed as pending")
+	}
+	// One call reads the range: blank stays null, the pending proposal is counted, and nothing is stored.
+	summary := call("read_monthly_summary", map[string]any{"from": "2026-11", "to": "2027-02", "category": "groceries", "include_parts": true})
+	months := summary["months"].([]any)
+	if first, january, last := months[0].(map[string]any), months[2].(map[string]any), months[3].(map[string]any); len(months) != 4 || first["money_out_minor"] != "1250" || first["missing_count"] != float64(1) || january["pending_drafts"] != float64(1) || last["opened"] != false || summary["total"].(map[string]any)["money_out_minor"] != "1250" {
+		t.Fatalf("summary months: %v", summary)
+	}
+	if lines, parts, items := summary["by_category"].([]any), summary["parts"].([]any), summary["items"].([]any); len(lines) != 1 || lines[0].(map[string]any)["total_minor"] != "1000" || lines[0].(map[string]any)["category_id"] != groceries || len(parts) != 1 || parts[0].(map[string]any)["name"] != "Grocer" || len(items) != 1 || items[0].(map[string]any)["name"] != "MCP card" {
+		t.Fatalf("summary by category: %v", summary)
+	}
+	whole := call("read_monthly_summary", map[string]any{"from": "2026-11", "to": "2027-02"})
+	for _, item := range whole["items"].([]any) {
+		if line := item.(map[string]any); line["name"] == "MCP streaming" {
+			if amounts := line["amounts"].(map[string]any); len(amounts) != 4 || amounts["2027-02"] != nil || line["blank_months"] != float64(4) || whole["parts"] != nil {
+				t.Fatalf("summary item: %v", line)
+			}
+		}
+	}
+	if refused, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "read_monthly_summary", Arguments: map[string]any{"from": "2025-01", "to": "2027-01"}}); err != nil || !refused.IsError {
+		t.Fatalf("a range over 24 months was read: %+v %v", refused, err)
+	}
+	state, _ = db.Read(ctx, ownerID)
+	if _, opened := state.MonthlySheet.Rows["2027-02"]; opened {
+		t.Fatal("the summary stored an unopened month")
 	}
 	listed = request("GET", "/api/v1/monthly-drafts?month=2027-01", uiToken, "", "")
 	body, _ = io.ReadAll(listed.Body)

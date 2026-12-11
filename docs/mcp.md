@@ -1,6 +1,6 @@
 # Folio MCP
 
-Folio exposes five tools over the official Go MCP SDK's stateless Streamable HTTP
+Folio exposes six tools over the official Go MCP SDK's stateless Streamable HTTP
 transport at `https://folio-j4md.onrender.com/mcp`:
 
 - `read_monthly_sheet` reads a month's items (with IDs, amounts, explanations,
@@ -8,6 +8,11 @@ transport at `https://folio-j4md.onrender.com/mcp`:
   current version, and totals. Items that
   recur into the month appear blank even before the month is opened; the read
   stores nothing.
+- `read_monthly_summary` reads a range of up to 24 months in one call, for a
+  question such as "how much did I spend on travel this year?". It returns each
+  month's totals and its count of pending proposals, each item once with its
+  amount in every month, and totals by category. See
+  [Reading across months](#reading-across-months).
 - `list_pending_monthly_drafts` reads pending proposals for one month.
 - `create_monthly_item_draft` persists one pending proposal for a blank or new
   item, optionally with a breakdown (explanations) for a money-out item. With
@@ -41,6 +46,36 @@ An amendment records the item's entered amount, explanations and category when i
 is proposed. Accepting it replaces them and keeps the item's name, section, note
 and recurrence. Acceptance is refused with `ITEM_CHANGED` if any has changed since.
 An amendment may change only categories.
+
+## Reading across months
+
+`read_monthly_summary` takes `from` and `to` (YYYY-MM, inclusive, at most 24
+months). The read stores nothing.
+
+- `months` has, for each month, money in, money out, the monthly remainder,
+  `missing_count`, `pending_drafts` and `opened`. A month nobody has opened shows
+  its monthly recurring items, blank, as `read_monthly_sheet` does, and has
+  `opened: false`. Pending proposals are counted and are in no total.
+- `items` lists each item once, with `amounts` keyed by month. A month without a
+  key means the item is not on that monthly sheet. `null` is a blank amount, which
+  is unknown. `"0"` is an entered zero. `total_minor` adds the entered amounts and
+  `blank_months` counts the months it leaves out.
+- `by_category` gives totals by category for money in and money out, by month
+  and for the range. Every entered amount counts once, by the rule in
+  [ADR 0011](adr/0011-categories.md). A `category_id` of `null` is no category.
+- `total` adds the months. It covers the whole range even when `category` or
+  `item_id` narrows the rest.
+
+`category` (a category name) narrows `by_category`, `parts` and `items` to what
+counts under that category. `item_id` narrows them to one item. With
+`include_parts`, `parts` lists every counted amount with its month, item and
+kind: `item` for an item without explanations, `explanation`, or `unexplained`
+for what an item's explanations leave over. A year of every part is large, so
+ask for parts together with `category` or `item_id`.
+
+Claude still reads the month with `read_monthly_sheet` and
+`list_pending_monthly_drafts` before it proposes anything. See
+[ADR 0013](adr/0013-read-across-months-over-mcp.md).
 
 ## Categories
 
@@ -174,6 +209,9 @@ verified after setup.
    new category only when none of mine fits.
    If the item already has an amount, propose an amendment instead: a corrected
    amount, or the charges as explanations.
+   For a question about several months, read them with one read_monthly_summary
+   call. Tell me which months are blank or have pending proposals; never count a
+   blank as zero.
    When I ask for a new recurring item, propose it with repeat_monthly. To change
    an existing recurring item, propose a recurring item change from the month I
    name.
