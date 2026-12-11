@@ -56,7 +56,7 @@ func (s *State) monthlyComparison(month, id string, row MonthlyStoredRow) *Month
 			result.Percent = &value
 		}
 	}
-	if category := monthlyDifferenceCategory(s.MonthlySheet.Items[id], row, earlier, difference, n); category != "" {
+	if category := s.monthlyDifferenceCategory(id, row, earlier, difference, n); category != "" {
 		result.CategoryID = &category
 	}
 	return result
@@ -69,32 +69,36 @@ func roundedQuotient(total, count *big.Int) *big.Int {
 	return doubled.Quo(doubled, new(big.Int).Lsh(count, 1))
 }
 
-// monthlyCategoryParts counts a row's amount once by category, as the category
-// summary does: an explanation under its own category or else its item's, and
-// the item's for the rest. The empty key is no category. The second result
-// says whether explanations with their own category cover at least half of the
+// monthlyCategorySplit totals a row's amount by category, as the read across
+// months counts it. The empty key is no category. The second result says
+// whether explanations with their own category cover at least half of the
 // amount, which is when the split says where the money went.
-func monthlyCategoryParts(item MonthlyItemIdentity, row MonthlyStoredRow) (map[string]*big.Int, bool) {
-	parts := map[string]*big.Int{}
-	add := func(category string, amount *big.Int) {
-		if parts[category] == nil {
-			parts[category] = new(big.Int)
-		}
-		parts[category].Add(parts[category], amount)
+func (s *State) monthlyCategorySplit(id string, row MonthlyStoredRow) (map[string]*big.Int, bool) {
+	identity := s.MonthlySheet.Items[id]
+	item := MonthlyItem{ID: id, AmountMinor: row.AmountMinor, Explanations: row.Explanations}
+	if identity.CategoryID != "" {
+		item.CategoryID = &identity.CategoryID
 	}
-	rest, own := big.NewInt(int64(*row.AmountMinor)), new(big.Int)
+	// Stored explanations were checked against the amount when they were saved.
+	item.UnexplainedMinor, _ = monthlyUnexplained(row.AmountMinor, row.Explanations)
+	split := map[string]*big.Int{}
+	for _, part := range s.monthlyCategoryParts(item, "") {
+		category := ""
+		if part.CategoryID != nil {
+			category = *part.CategoryID
+		}
+		if split[category] == nil {
+			split[category] = new(big.Int)
+		}
+		split[category].Add(split[category], big.NewInt(int64(part.AmountMinor)))
+	}
+	own := new(big.Int)
 	for _, explanation := range row.Explanations {
-		amount := big.NewInt(int64(explanation.AmountMinor))
-		rest.Sub(rest, amount)
-		if explanation.CategoryID == "" {
-			add(item.CategoryID, amount)
-			continue
+		if explanation.CategoryID != "" {
+			own.Add(own, big.NewInt(int64(explanation.AmountMinor)))
 		}
-		add(explanation.CategoryID, amount)
-		own.Add(own, amount)
 	}
-	add(item.CategoryID, rest)
-	return parts, own.Lsh(own, 1).Cmp(big.NewInt(int64(*row.AmountMinor))) >= 0
+	return split, own.Lsh(own, 1).Cmp(big.NewInt(int64(*row.AmountMinor))) >= 0
 }
 
 // monthlyDifferenceCategory names the category behind most of an item's
@@ -103,14 +107,14 @@ func monthlyCategoryParts(item MonthlyItemIdentity, row MonthlyStoredRow) (map[s
 // explanations are left out, and at least three earlier months must remain;
 // otherwise a category would look new only because older months were never
 // explained. difference is the item's difference multiplied by months.
-func monthlyDifferenceCategory(item MonthlyItemIdentity, row MonthlyStoredRow, earlier []MonthlyStoredRow, difference, months *big.Int) string {
-	current, explained := monthlyCategoryParts(item, row)
+func (s *State) monthlyDifferenceCategory(id string, row MonthlyStoredRow, earlier []MonthlyStoredRow, difference, months *big.Int) string {
+	current, explained := s.monthlyCategorySplit(id, row)
 	if !explained {
 		return ""
 	}
 	sums, used := map[string]*big.Int{}, int64(0)
 	for _, past := range earlier {
-		parts, explained := monthlyCategoryParts(item, past)
+		parts, explained := s.monthlyCategorySplit(id, past)
 		if !explained {
 			continue
 		}
