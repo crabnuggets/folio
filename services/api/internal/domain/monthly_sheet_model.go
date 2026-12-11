@@ -118,6 +118,22 @@ type MonthlyItem struct {
 	CategoryID       *string              `json:"category_id"`
 	Explanations     []MonthlyExplanation `json:"explanations,omitempty"`
 	UnexplainedMinor *Money               `json:"unexplained_minor,omitempty"`
+	Comparison       *MonthlyComparison   `json:"comparison,omitempty"`
+}
+
+// MonthlyComparison is present on an item whose monthly amount differs from its
+// recent average by enough to point out. Nothing is stored; it is worked out on
+// each read from the months before the selected one.
+type MonthlyComparison struct {
+	// AverageMinor is the recent average: the item's entered amounts in Months, averaged.
+	AverageMinor Money    `json:"average_minor"`
+	Months       []string `json:"months"`
+	// DifferenceMinor is the monthly amount minus the recent average.
+	DifferenceMinor Money `json:"difference_minor"`
+	// Percent is the size of the difference against the recent average, or nil when that is zero.
+	Percent *int `json:"percent"`
+	// CategoryID is the category behind at least half of the difference, when one is.
+	CategoryID *string `json:"category_id"`
 }
 type MonthlySection struct {
 	MonthlySectionDefinition

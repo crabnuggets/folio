@@ -243,6 +243,11 @@ button.save-status.is-failed { min-height: var(--control); padding: 0 10px; back
 .draft-review { flex: 2 1 480px; padding-bottom: 8px; }
 .draft-review:has(.panel-note:only-of-type):not(:has(.draft-list)) { padding-bottom: 16px; }
 .blank-panel { display: flex; flex: 1 1 260px; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 12px; padding-right: 20px; }
+.difference-list { align-self: stretch; }
+.difference-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.difference-list li + li { border-top: 1.5px solid var(--rule); }
+.difference-list .text-button { justify-content: flex-start; font-size: .9375rem; font-weight: 700; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.difference-list span { color: var(--ink-muted); font-size: .84375rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .draft-list { margin-top: 4px; }
 .draft-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 12px; padding: 10px 0; }
 .draft-list li + li { border-top: 1.5px solid var(--rule); }
@@ -285,6 +290,7 @@ button.save-status.is-failed { min-height: var(--control); padding: 0 10px; back
 .row-state.is-saving, .row-state.is-queued { font-weight: 600; }
 .row-state.is-failed { color: var(--danger); font-weight: 600; }
 .item-note { max-width: 100%; overflow: hidden; color: var(--ink-muted); font-size: .8125rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.item-difference { max-width: 100%; font-size: .8125rem; font-weight: 600; line-height: 1.4; text-wrap: pretty; }
 .amount-cell { position: relative; }
 /* Amounts: entered sits on ground with no border, blank is a dashed sheet field, editing has an ink border. */
 .amount-field { width: 132px; height: var(--control); padding: 0 14px; border: 1.5px solid transparent; background: var(--ground); font-size: 1rem; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }

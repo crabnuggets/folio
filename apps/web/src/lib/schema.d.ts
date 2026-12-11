@@ -575,6 +575,19 @@ export interface components {
             /** @description One of the owner's category IDs, or an empty string for no category. Omit to keep the current category. */
             category_id?: components["schemas"]["UUID"] | "";
         };
+        /** @description How a monthly amount differs from the item's recent average. Calculated on each read and never stored. It is not a target. */
+        MonthlyComparison: {
+            /** @description The recent average: the item's entered monthly amounts in months, averaged. */
+            average_minor: components["schemas"]["Money"];
+            /** @description The earlier months averaged, oldest first: those of the six before this month that have an entered amount. Blank and removed months are left out. */
+            months: components["schemas"]["MonthValue"][];
+            /** @description The monthly amount minus the recent average. Negative when the amount is below it. */
+            difference_minor: components["schemas"]["Money"];
+            /** @description The size of the difference as a percentage of the recent average, or null when that average is zero. */
+            percent: number | null;
+            /** @description The category behind at least half of the difference, or null when no category is, or when too few of the months compared have explanations with categories. */
+            category_id: components["schemas"]["UUID"] | null;
+        };
         MonthlyItem: {
             id: components["schemas"]["UUID"];
             section_id: components["schemas"]["UUID"];
@@ -590,6 +603,8 @@ export interface components {
             explanations?: components["schemas"]["MonthlyExplanation"][];
             /** @description Remaining amount, present only when explanations exist and their net sum is less than the parent amount. */
             unexplained_minor?: components["schemas"]["Money"];
+            /** @description Present only when the amount differs from the recent average by at least 25% and at least 50 whole currency units, with at least three earlier months entered. */
+            comparison?: components["schemas"]["MonthlyComparison"];
         };
         MonthlySectionDefinition: {
             id: components["schemas"]["UUID"];

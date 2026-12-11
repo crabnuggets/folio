@@ -5,6 +5,7 @@ import { Check, Close, Plus, Repeat, Tag } from '../components/icons';
 import { flash, Reveal } from '../lib/motion';
 import { Explanations, type ExplanationChoice } from './Explanations';
 import { CategorySelect, categoryName } from './categories';
+import { comparisonText } from './comparison';
 import { amount, findItem, updateInput, validateExplanations, type Item, type Job, type Perform, type Section, type Sheet, type Toast } from './shared';
 
 export function ItemRow({ fresh = false, item, section, sheet, api, available, locked, failed, status, feedback, perform, markDirty, notify }: {
@@ -64,6 +65,7 @@ export function ItemRow({ fresh = false, item, section, sheet, api, available, l
   const discard = () => { edited.current = false; markDirty(item.id, false); setValue(moneyInput(item.amount_minor, sheet.currency_exponent)); setError(''); requestAnimationFrame(() => document.getElementById(`item-${item.id}`)?.focus()); };
   const closeDetails = () => { detailsDirty.current = false; setDetails(false); requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById(`item-${item.id}`)?.focus(); }); };
   const category = categoryName(sheet.categories, item.category_id);
+  const difference = comparisonText(item, sheet);
   // An explanation's category saves on its own, against the latest saved list.
   const setExplanationCategory = (index: number, categoryId: string) => {
     const part = item.explanations?.[index];
@@ -82,6 +84,7 @@ export function ItemRow({ fresh = false, item, section, sheet, api, available, l
       <button type="button" id={`item-${item.id}`} className="item-name" aria-expanded={details} title={details ? undefined : 'Item details'} onClick={event => { if (!details) { openedByTouch.current = event.detail > 0 && Boolean(window.matchMedia?.('(pointer: coarse)').matches); setDetails(true); } else if (!detailsDirty.current) closeDetails(); }}>{item.name}</button>
       <div className="item-meta">{item.repeat_monthly && <span className="meta-monthly"><Repeat />Monthly</span>}{category && <span className="meta-monthly meta-category"><Tag />{category}</span>}{status}</div>
       {item.note && !details && <span className="item-note">{item.note}</span>}
+      {difference && !edited.current && <span className="item-difference">{difference.full}</span>}
     </div>
     <div className="amount-cell">
       <label className="sr-only" htmlFor={`amount-${item.id}`}>{section.amount_label} for {item.name}</label>

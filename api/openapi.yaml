@@ -9961,6 +9961,54 @@
           "usual_amount_minor"
         ]
       },
+      "MonthlyComparison": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "average_minor": {
+            "$ref": "#/components/schemas/Money",
+            "description": "The recent average: the item's entered monthly amounts in months, averaged."
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthValue"
+            },
+            "description": "The earlier months averaged, oldest first: those of the six before this month that have an entered amount. Blank and removed months are left out."
+          },
+          "difference_minor": {
+            "$ref": "#/components/schemas/Money",
+            "description": "The monthly amount minus the recent average. Negative when the amount is below it."
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "The size of the difference as a percentage of the recent average, or null when that average is zero."
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UUID"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The category behind at least half of the difference, or null when no category is, or when too few of the months compared have explanations with categories."
+          }
+        },
+        "required": [
+          "average_minor",
+          "months",
+          "difference_minor",
+          "percent",
+          "category_id"
+        ],
+        "description": "How a monthly amount differs from the item's recent average. Calculated on each read and never stored. It is not a target."
+      },
       "MonthlyItem": {
         "type": "object",
         "additionalProperties": false,
@@ -10033,6 +10081,10 @@
           "unexplained_minor": {
             "$ref": "#/components/schemas/Money",
             "description": "Remaining amount, present only when explanations exist and their net sum is less than the parent amount."
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/MonthlyComparison",
+            "description": "Present only when the amount differs from the recent average by at least 25% and at least 50 whole currency units, with at least three earlier months entered."
           }
         },
         "required": [

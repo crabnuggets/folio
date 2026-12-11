@@ -12,6 +12,7 @@ import { MonthlyDraftReview } from './MonthlyDraftReview';
 import { AddItem } from './sheet/AddItem';
 import { AppMenu } from './sheet/AppMenu';
 import { CategorySummary } from './sheet/CategorySummary';
+import { comparisonText } from './sheet/comparison';
 import { ItemRow } from './sheet/ItemRow';
 import { ManageCategories } from './sheet/ManageCategories';
 import { ClaudeKey, ImportDocuments, importStatusKey } from './sheet/ImportDocuments';
@@ -218,8 +219,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
   const shownNegative = remainder.startsWith('-');
   const shownToast = useLast(toast);
   const toastPresence = usePresence(Boolean(toast));
-  const goToFirstBlank = () => {
-    const field = document.querySelector<HTMLInputElement>('.amount-field:placeholder-shown:not(:disabled)');
+  const goToAmount = (field: HTMLInputElement | null) => {
     if (!field) return;
     if (!prefersMotion()) { field.focus(); return; }
     const from = document.activeElement;
@@ -228,6 +228,8 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
     // Focus follows the scroll unless the person has moved on.
     setTimeout(() => { if (document.activeElement === from || document.activeElement === document.body) field.focus({ preventScroll: true }); }, 380);
   };
+  const goToFirstBlank = () => goToAmount(document.querySelector<HTMLInputElement>('.amount-field:placeholder-shown:not(:disabled)'));
+  const differing = sheet ? sheet.sections.flatMap(section => section.items).flatMap(item => { const text = comparisonText(item, sheet); return text ? [{ item, text }] : []; }) : [];
   const share = sheet && BigInt(sheet.money_in_minor) > 0n ? Number(BigInt(sheet.money_out_minor) * 100n / BigInt(sheet.money_in_minor)) : null;
   const summaryNote = !hasAmounts ? hasEntries ? canUseUsual ? `Enter ${monthName}'s amounts below, or use a section's usual amounts.` : `Enter ${monthName}'s amounts below to see what remains.` : 'Start with Income: add what comes in, then what goes out.'
     : sheet && BigInt(sheet.money_out_minor) > BigInt(sheet.money_in_minor) ? 'Money out is more than money in. Not a bank balance.'
@@ -270,6 +272,9 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
             {sheet.missing_count > 0 && <section className="panel blank-panel" aria-label="Blank items"><div><h2>{sheet.missing_count} {sheet.missing_count === 1 ? 'item' : 'items'} still blank</h2>
               <p className="panel-note">{hasAmounts ? 'Totals leave them out until you enter an amount.' : 'Monthly items carry over by name. Their amounts start blank.'}</p></div>
               <button type="button" className="sheet-button" onClick={goToFirstBlank}>Go to first blank</button></section>}
+            {differing.length > 0 && <section className="panel blank-panel" aria-label="Amounts that differ"><div><h2>{differing.length} {differing.length === 1 ? 'amount differs from its' : 'amounts differ from their'} recent average</h2>
+              <p className="panel-note">An item's recent average is its entered amounts in the six months before {monthName}, averaged.</p></div>
+              <ul className="difference-list">{differing.map(({ item, text }) => <li key={item.id}><button type="button" className="text-button" onClick={() => goToAmount(document.getElementById(`amount-${item.id}`) as HTMLInputElement | null)}>{item.name}</button><span>{text.short}</span></li>)}</ul></section>}
           </div>
           <div className="sheet-columns">{(['in', 'out'] as const).map(direction => <div className="sheet-column" key={direction}><h2>Money {direction}</h2>
             {sheet.sections.filter(section => section.direction === direction).map(section => {

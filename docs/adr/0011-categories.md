@@ -1,6 +1,6 @@
 # ADR 0011: Categories on items and explanations
 
-Status: Accepted by the user, 2026-12-08. [ADR 0013](0013-read-across-months-over-mcp.md) adds totals by category across months, over MCP only.
+Status: Accepted by the user, 2026-12-08. [ADR 0013](0013-read-across-months-over-mcp.md) adds totals by category across months, over MCP only. [ADR 0014](0014-recent-average.md) names the category behind a difference from an item's recent average.
 
 ## Context
 
