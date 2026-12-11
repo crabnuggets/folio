@@ -19,8 +19,18 @@ server-side development target. The production build is served by Go.
 
 Sign in with the configured owner bearer token. Tokens stay in tab memory and
 are sent only to the same-origin API, with cookies omitted and redirects rejected.
-No credential belongs in a VITE variable, URL, source file or browser storage.
-Hosted sign-in and token refresh remain separate work.
+No credential belongs in a VITE variable, URL or source file. A browser tab keeps
+the hosted session in sessionStorage and forgets it when the tab closes.
+
+## Installed app
+
+Folio can be installed to a phone's home screen (see docs/adr/0014-installable-web-app.md).
+The build writes dist/sw.js from service-worker.js. The worker caches the app shell
+only and never answers an API or sign-in request, so Folio opens at once while the
+server wakes and shows no amounts until it answers. When a newer build is ready,
+Folio offers Reload and never reloads by itself. An installed Folio keeps its
+session in localStorage and opens signed in; Sign out removes it. The worker is
+not registered by `npm run dev`.
 
 ## Monthly entry
 

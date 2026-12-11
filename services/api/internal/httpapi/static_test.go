@@ -26,6 +26,12 @@ func staticHarness(t *testing.T) (http.Handler, string) {
 	if err := os.WriteFile(filepath.Join(root, "assets", "app-a1b2c3.js"), []byte("window.folio = true;"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(root, "sw.js"), []byte("self.folio = true;"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "manifest.webmanifest"), []byte(`{"name":"Folio"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	handler, err := httpapi.NewWithWebDistDir(store.NewMemory(), ownerID, nil, root, auth.BrowserConfig{})
 	if err != nil {
 		t.Fatal(err)
@@ -99,6 +105,20 @@ func TestWebDistServesRootRoutesAndAssetsWithCacheHeaders(t *testing.T) {
 	}
 	if got := asset.Header().Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
 		t.Fatalf("asset Cache-Control=%q", got)
+	}
+
+	// An installed app must never run a stale service worker or manifest.
+	for path, contentType := range map[string]string{"/sw.js": "javascript", "/manifest.webmanifest": "application/manifest+json"} {
+		response := perform(handler, http.MethodGet, path, "*/*")
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s status=%d", path, response.Code)
+		}
+		if got := response.Header().Get("Cache-Control"); got != "no-cache" {
+			t.Errorf("%s Cache-Control=%q want no-cache", path, got)
+		}
+		if got := response.Header().Get("Content-Type"); !strings.Contains(got, contentType) {
+			t.Errorf("%s Content-Type=%q want %s", path, got, contentType)
+		}
 	}
 }
 

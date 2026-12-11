@@ -39,6 +39,11 @@ async function observeBroadcast(channel: BroadcastChannel, eventName: string, ac
   const delivery = new Promise<void>(resolve => { witness.onmessage = event => { if (event.data.event === eventName) resolve(); }; });
   try { await action(); await delivery; await setImmediate(); } finally { witness.close(); }
 }
+async function signInWith(client: GoTrueClient) {
+  const oauth = await client.signInWithOAuth({ provider: 'google', options: { skipBrowserRedirect: true } });
+  const result = await client.exchangeCodeForSession('synthetic-code', oauth.data.flowId ? { flowId: oauth.data.flowId } : undefined);
+  expect(result.error).toBeNull();
+}
 afterEach(async () => {
   for (const client of clients.splice(0)) await client.stopAutoRefresh();
   for (const channel of channels.splice(0)) channel.close();
@@ -75,4 +80,15 @@ it('preserves PKCE verifiers and restores a session after reload with a new chan
   const restored = await openTab(storage);
   expect((await restored.client.getSession()).data.session?.access_token).toBe('tab-a-token');
   expect(restored.channel.name).not.toBe(original.channel.name);
+});
+
+it('keeps the session on the device only when Folio is installed', async () => {
+  const device = tabStorage(); vi.stubGlobal('localStorage', device);
+  const tab = tabStorage(); await signInWith((await openTab(tab)).client);
+  expect(tab.values.has('folio-auth')).toBe(true); expect(device.values.size).toBe(0);
+
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(display-mode: standalone)' }));
+  const unused = tabStorage(); const installed = await openTab(unused); await signInWith(installed.client);
+  expect(device.values.has('folio-auth')).toBe(true); expect(unused.values.size).toBe(0);
+  await installed.client.signOut({ scope: 'local' }); expect(device.values.has('folio-auth')).toBe(false);
 });

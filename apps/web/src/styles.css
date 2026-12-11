@@ -436,6 +436,9 @@ dialog::backdrop { background: var(--scrim); }
 /* Toast: an ink pill at the bottom. */
 .bottom-stack { position: fixed; z-index: 15; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; padding: 8px 16px max(16px, env(safe-area-inset-bottom)); pointer-events: none; }
 .bottom-stack > * { pointer-events: auto; }
+/* The update notice sits at the top so it never covers the toast or the sheet's footer. */
+.update-notice { position: fixed; z-index: 30; left: 0; right: 0; top: 0; display: flex; justify-content: center; padding: max(8px, env(safe-area-inset-top)) 16px 8px; pointer-events: none; }
+.update-notice > * { pointer-events: auto; }
 .toast { display: flex; align-items: center; gap: 4px; max-width: min(600px, 100%); padding: 6px 6px 6px 18px; border-radius: var(--radius-xl); background: var(--ink); color: var(--sheet); box-shadow: 0 16px 30px -16px rgba(31, 27, 46, .6); font-size: .90625rem; font-weight: 600; }
 .toast-text { padding: 4px 8px 4px 0; overflow-wrap: anywhere; }
 .toast button { background: none; color: inherit; white-space: nowrap; }

@@ -144,8 +144,14 @@ func setStaticHeaders(w http.ResponseWriter, name, authOrigin string) {
 	}
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src "+connect+"; font-src 'self' data:")
 	switch {
-	case name == "index.html":
+	// The service worker and the manifest decide which app shell an installed Folio runs,
+	// so a browser must always ask for the latest ones.
+	case name == "index.html", name == "sw.js":
 		w.Header().Set("Cache-Control", "no-cache")
+	case name == "manifest.webmanifest":
+		w.Header().Set("Cache-Control", "no-cache")
+		// Go's built-in type table does not know this extension.
+		w.Header().Set("Content-Type", "application/manifest+json")
 	case strings.HasPrefix(name, "assets/"):
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	default:
