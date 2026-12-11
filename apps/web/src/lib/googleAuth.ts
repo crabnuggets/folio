@@ -2,6 +2,9 @@ import { AuthClient, type GoTrueClient } from '@supabase/auth-js';
 
 export type BrowserAuth = { development_key: boolean; supabase_url?: string; publishable_key?: string; mcp_client_id?: string };
 export const authStorageKey = 'folio-auth';
+/** An installed Folio keeps its session on the device, as an app does (ADR 0014).
+ * A browser tab forgets it when the tab closes. */
+export const authStorage = (): Storage => window.matchMedia?.('(display-mode: standalone)').matches ? localStorage : sessionStorage;
 let initialization: Promise<{ config: BrowserAuth; client: GoTrueClient | null }> | undefined;
 
 export function loadBrowserAuth() {
@@ -11,8 +14,8 @@ export function loadBrowserAuth() {
     const config: BrowserAuth = await response.json();
     if (!config.supabase_url || !config.publishable_key) return { config, client: null };
     // The SDK uses storageKey for broadcasts too. Isolate each document while
-    // retaining stable sessionStorage keys for reloads and PKCE verifiers.
-    const storage = sessionStorage;
+    // retaining stable storage keys for reloads and PKCE verifiers.
+    const storage = authStorage();
     const storageKey = `${authStorageKey}-${crypto.randomUUID()}`;
     const persistedKey = (key: string) => authStorageKey + key.slice(storageKey.length);
     const client = new AuthClient({

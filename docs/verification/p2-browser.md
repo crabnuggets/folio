@@ -19,7 +19,7 @@ synthetic.
 | Claims and drafts | UI claim/receipt matching reduces personal cost once; staged drafts remain outside totals, acceptance respects closed months, and downloaded JSON preserves records and draft history. |
 | Uncertain writes | Dropping a real committed response and retrying preserves the exact UUID key, body and If-Match and produces one posting. Retained inline forms lock; uncertainty survives a later 401 and renewed sign-in. Once a lost payment response is recovered, a definitive stale-link rejection permits returning to review and linking the existing payment without duplicate cash. |
 | Stale writes | A real concurrent account update produces 412; recovery controls remain inside the active modal and allow returning to review. |
-| Sessions and failures | Real auth rejects invalid/expired bearers; sign-out clears private UI, tokens are absent from persistent browser storage, and failed/offline reads recover. |
+| Sessions and failures | Real auth rejects invalid/expired bearers; sign-out clears private UI, tokens are absent from persistent browser storage in a browser tab (an installed Folio keeps its session on the device, [ADR 0014](../adr/0014-installable-web-app.md)), and failed/offline reads recover. |
 | Responsive and keyboard interaction | Desktop 1440px, phone 390px and 320px reflow; labelled forms, modal keyboard containment, Escape and successful-save focus return. Wide tables retain horizontal scrolling without widening the phone viewport. |
 | Compiled serving | Go CSP permits the bundled client and fonts; API/health routing remains intact. Go static tests cover fallback, missing assets, cache headers and traversal. |
 

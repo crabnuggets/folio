@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Session, GoTrueClient } from '@supabase/auth-js';
-import { ApiClient, errorMessage } from './lib/api';
+import { ApiClient, errorMessage, isUncertain } from './lib/api';
 import { tokenExpiry } from './lib/session';
-import { authStorageKey, loadBrowserAuth, signInWithGoogle, type BrowserAuth } from './lib/googleAuth';
+import { authStorage, authStorageKey, loadBrowserAuth, signInWithGoogle, type BrowserAuth } from './lib/googleAuth';
 import { Brand } from './components/Brand';
 import { SignInFrame } from './components/SignInFrame';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -12,6 +12,9 @@ import { MonthlySheet } from './MonthlySheet';
 import { OAuthConsent } from './OAuthConsent';
 
 const api = new ApiClient();
+// The free host sleeps when idle and takes up to a minute to answer again.
+const retryMs = 3000;
+const waiting = () => navigator.onLine === false ? "You're offline. Folio continues when you reconnect." : "Folio's server is waking up. This can take a minute.";
 export function App() {
   return window.location.pathname === '/auth/callback' ? <GoogleCallback /> : <SignedInApp />;
 }
@@ -38,13 +41,14 @@ function SignedInApp() {
   const [config, setConfig] = useState<BrowserAuth | null>(null);
   const [client, setClient] = useState<GoTrueClient | null>(null);
   const [busy, setBusy] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const hasEdits = useRef(false);
   const authorizedSubject = useRef<string | null>(null);
   const validation = useRef(0);
   const acceptSessions = useRef(true);
   const expire = (showMessage = true) => {
     validation.current++; authorizedSubject.current = null;
-    api.setToken(null); void queryClient.cancelQueries(); queryClient.clear(); setSignedIn(false);
+    api.setToken(null); void queryClient.cancelQueries(); queryClient.clear(); setSignedIn(false); setRestoring(false);
     if (showMessage) setMessage('Your session expired. Sign in again to continue. Your unsaved edits and retry commands remain in this tab.');
   };
   api.onUnauthorized = expire;
@@ -64,20 +68,28 @@ function SignedInApp() {
       authorizedSubject.current = null; setSignedIn(false);
       const attempt = ++validation.current;
       api.setToken(session.access_token);
+      setRestoring(true);
       try {
-        await api.get<'Settings'>('/settings');
+        // An installed Folio opens with a saved session while the server may still be asleep.
+        for (;;) {
+          try { await api.get<'Settings'>('/settings'); break; } catch (error) {
+            if (disposed || attempt !== validation.current) return;
+            if (!isUncertain(error)) { api.setToken(null); setSignedIn(false); setMessage(errorMessage(error)); return; }
+            setMessage(waiting());
+            await new Promise(resolve => setTimeout(resolve, retryMs));
+            if (disposed || attempt !== validation.current) return;
+          }
+        }
         if (disposed || attempt !== validation.current) return;
         authorizedSubject.current = session.user.id;
         setExpiresAt(session.expires_at ? session.expires_at * 1000 : null);
         setMessage(''); setStarted(true); setSignedIn(true);
-      } catch (error) {
-        if (disposed || attempt !== validation.current) return;
-        api.setToken(null); setSignedIn(false); setMessage(errorMessage(error));
-      }
+      } finally { if (!disposed && attempt === validation.current) setRestoring(false); }
     };
-    void loadBrowserAuth().then(({ config, client }) => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const start = () => void loadBrowserAuth().then(({ config, client }) => {
       if (disposed) return;
-      setConfig(config); setClient(client);
+      setMessage(''); setConfig(config); setClient(client);
       if (!client) return;
       const { data } = client.onAuthStateChange((_event, session) => {
         // Defer API work until the auth client's event callback releases its lock.
@@ -87,8 +99,9 @@ function SignedInApp() {
       void client.getSession().then(({ error }) => {
         if (!disposed && error) setMessage('Your session could not be restored. Sign in again.');
       });
-    }).catch(error => { if (!disposed) setMessage(errorMessage(error)); });
-    return () => { disposed = true; unsubscribe?.(); validation.current++; };
+    }).catch(() => { if (!disposed) { setMessage(waiting()); retry = setTimeout(start, retryMs); } });
+    start();
+    return () => { disposed = true; clearTimeout(retry); unsubscribe?.(); validation.current++; };
   }, [queryClient]);
   useEffect(() => {
     if (!signedIn || expiresAt == null) return;
@@ -103,13 +116,13 @@ function SignedInApp() {
   const logout = () => {
       acceptSessions.current = false;
       validation.current++; authorizedSubject.current = null;
-      api.setToken(null); void queryClient.cancelQueries(); queryClient.clear(); setStarted(false); setSignedIn(false); hasEdits.current = false;
+      api.setToken(null); void queryClient.cancelQueries(); queryClient.clear(); setStarted(false); setSignedIn(false); setRestoring(false); hasEdits.current = false;
       setMessage('Signed out. Financial data was cleared from this tab.');
       if (client) {
         setBusy(true);
         void client.signOut({ scope: 'local' }).then(({ error }) => {
           if (error) {
-            client.stopAutoRefresh(); sessionStorage.removeItem(authStorageKey);
+            client.stopAutoRefresh(); authStorage().removeItem(authStorageKey);
             setMessage('Signed out of this tab. The server could not revoke the session.');
           }
         }).finally(() => setBusy(false));
@@ -121,11 +134,11 @@ function SignedInApp() {
       <h1>One sheet for each month.</h1>
       <p className="login-lede">Enter what comes in and what goes out. See what remains.</p>
       {message && <p className="notice" role="status">{message}</p>}
-      {client && <button type="button" className="primary google-sign-in" disabled={busy} onClick={() => {
+      {client && <button type="button" className="primary google-sign-in" disabled={busy || restoring} onClick={() => {
         acceptSessions.current = true; client.startAutoRefresh();
         setBusy(true); setMessage('');
         void signInWithGoogle(client).catch(error => setMessage(errorMessage(error))).finally(() => setBusy(false));
-      }}><GoogleMark />{busy ? 'Signing in…' : 'Sign in with Google'}</button>}
+      }}><GoogleMark />{busy || restoring ? 'Signing in…' : 'Sign in with Google'}</button>}
       {config?.development_key === true && <div className="dev-sign-in">
         <Form submit="Sign in" fields={[{ name: 'token', label: 'Access token', type: 'password', required: true }]} onSubmit={async values => {
           const token = text(values, 'token');
@@ -138,7 +151,7 @@ function SignedInApp() {
         }} />
         <p className="fine-print">Development sign-in. Your access token stays in this tab's memory and is never saved.</p>
       </div>}
-      {!config && !message && <p className="login-status" role="status">Loading sign-in…</p>}
+      {!config && !message && <p className="login-status" role="status">Loading sign-in. The server may take a moment to wake up.</p>}
       {config && !client && !config.development_key && <p className="login-status" role="status">Sign-in is not configured. Contact the application owner.</p>}
     </SignInFrame>}
     {started && <div hidden={!signedIn}>{window.location.pathname === '/oauth/consent' && client
