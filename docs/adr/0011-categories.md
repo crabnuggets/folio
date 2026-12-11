@@ -1,6 +1,6 @@
 # ADR 0011: Categories on items and explanations
 
-Status: Accepted by the user, 2026-12-08.
+Status: Accepted by the user, 2026-12-08. [ADR 0013](0013-read-across-months-over-mcp.md) adds totals by category across months, over MCP only.
 
 ## Context
 
