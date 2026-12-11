@@ -114,7 +114,27 @@ unknown ID returns 422. The item's category applies in every month. Each entry o
 `recurrence_since` is the month the item's current recurrence settings
 (`repeat_monthly`, `usual_amount_minor` and section) started, or null.
 
-Schemas are `MonthlySheet`, `MonthlySection`, `MonthlyItem`,
+An item also has `explanations` and `unexplained_minor` when it has explanations,
+and `comparison` when its amount differs from its recent average:
+
+```json
+{"average_minor":"125000","months":["2026-07","2026-08","2026-09"],
+ "difference_minor":"50000","percent":40,"category_id":"UUID"}
+```
+
+The recent average is the average of the item's entered amounts in the six months
+before the selected month. Blank and removed months are left out and an entered
+zero counts. Fewer than three such months give no comparison, as does a blank
+amount. `comparison` is present only when the difference is at least 25% of the
+recent average and at least 50 whole currency units, above or below.
+`difference_minor` is the amount minus the average. `percent` is null when the
+average is zero. `category_id` is the category whose own difference from its
+average is at least half of the item's, in the same direction, or null. Categories
+are counted as the month by category counts them. A month counts towards it only
+when explanations with their own category cover at least half of its amount, and
+the selected month and three earlier months must count. Nothing is stored.
+
+Schemas are `MonthlySheet`, `MonthlySection`, `MonthlyItem`, `MonthlyComparison`,
 `MonthlyItemSuggestion`, `MonthlyItemSuggestions` plus the inputs named above.
 Suggestions return `{"items":[...]}`. Each suggestion has exactly `id`, `name`,
 `section_id`, `section_name`, `direction`, `repeat_monthly`, `usual_amount_minor`,

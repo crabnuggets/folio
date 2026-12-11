@@ -217,7 +217,7 @@ func (s *State) monthlySheetView(month string, rows map[string]MonthlyStoredRow)
 			if item.CategoryID != "" {
 				category = &item.CategoryID
 			}
-			view.Items = append(view.Items, MonthlyItem{ID: id, Name: item.Name, SectionID: row.SectionID, AmountMinor: row.AmountMinor, Note: row.Note, RepeatMonthly: p.RepeatMonthly, UsualAmountMinor: p.UsualAmountMinor, RecurrenceSince: since, CategoryID: category, Explanations: row.Explanations, UnexplainedMinor: unexplained})
+			view.Items = append(view.Items, MonthlyItem{ID: id, Name: item.Name, SectionID: row.SectionID, AmountMinor: row.AmountMinor, Note: row.Note, RepeatMonthly: p.RepeatMonthly, UsualAmountMinor: p.UsualAmountMinor, RecurrenceSince: since, CategoryID: category, Explanations: row.Explanations, UnexplainedMinor: unexplained, Comparison: s.monthlyComparison(month, id, row)})
 			if row.AmountMinor == nil {
 				view.MissingCount++
 			} else {

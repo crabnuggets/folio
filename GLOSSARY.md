@@ -34,6 +34,10 @@ _Avoid_: Recurring transaction.
 **Usual amount**:
 An optional amount suggested for a recurring item. It contributes to a monthly sheet only when the user enters or applies it.
 
+**Recent average**:
+The average of an item's entered monthly amounts in the six months before a monthly sheet's month, when at least three of them have one. Blank months are left out. A monthly amount is compared with it; it is never a target and never fills an amount.
+_Avoid_: Usual, normal, typical, budget, target.
+
 **Recurring item change**:
 A draft that changes whether an item repeats, its usual amount, or its section from a given month onward.
 

@@ -8,6 +8,8 @@ transport at `https://folio-j4md.onrender.com/mcp`:
   current version, and totals. Items that
   recur into the month appear blank even before the month is opened; the read
   stores nothing.
+  An item whose amount differs from its recent average carries a `comparison`
+  ([ADR 0014](adr/0014-recent-average.md)).
 - `read_monthly_summary` reads a range of up to 24 months in one call, for a
   question such as "how much did I spend on travel this year?". It returns each
   month's totals and its count of pending proposals, each item once with its
