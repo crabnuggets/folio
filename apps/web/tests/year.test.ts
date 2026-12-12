@@ -55,7 +55,8 @@ it('counts blanks only up to the current month and marks the totals that leave o
   // A year that is over has no span, and every blank in it counts.
   expect(yearModel(summary, '2027-02')).toMatchObject({ blanks: 9, span: '', current: -1, lastReached: 11 });
   // A year that has not started has nothing to fill in yet.
-  expect(yearModel(summary, '2025-12')).toMatchObject({ blanks: 0, lastReached: -1 });
+  expect(yearModel(summary, '2025-12')).toMatchObject({ blanks: 0, lastReached: -1, divider: -1 });
+  expect(yearModel(summary, '2026-01').span).toBe('January');
 });
 
 it('gives a moved item a row in each section, saying where else it sat', () => {

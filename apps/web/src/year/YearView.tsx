@@ -11,10 +11,10 @@ const short = (index: number) => monthNames[index].slice(0, 3);
 
 /** A whole year, read-only: the remainder, each month, and every item or category through the year.
  * Amounts are entered on a monthly sheet; everything here opens one. */
-export function YearView({ api, year, now, version, onOpen }: { api: ApiClient; year: number; now: string; version?: number; onOpen: Open }) {
+export function YearView({ api, signedIn, year, now, version, onOpen }: { api: ApiClient; signedIn: boolean; year: number; now: string; version?: number; onOpen: Open }) {
   const id = String(year).padStart(4, '0');
   // The sheet's version is part of the key, so a change made on a month is read again.
-  const query = useQuery({ queryKey: ['monthly-summary', id, version], staleTime: 0, queryFn: () => api.get<'MonthlySummary'>(`/monthly-summary?from=${id}-01&to=${id}-12`) });
+  const query = useQuery({ queryKey: ['monthly-summary', id, version], enabled: signedIn, staleTime: 0, queryFn: () => api.get<'MonthlySummary'>(`/monthly-summary?from=${id}-01&to=${id}-12`) });
   const [by, setBy] = useState<'section' | 'category'>('section');
   const [table, setTable] = useState(false);
   if (query.error) return <div className="yv-body"><div className="notice is-error" role="alert"><p>{query.error instanceof ApiError && query.error.status < 500 ? errorMessage(query.error) : `Couldn't load ${year}. Check your connection and try again.`}</p><button type="button" className="primary" onClick={() => void query.refetch()}>Retry loading</button></div></div>;
@@ -138,11 +138,11 @@ function Marks({ row, model, side, total = false, credit = false }: { row: Row; 
   const said = (cell: Cell, index: number) => typeof cell === 'object' && (cell.minor !== 0n || !total) ? `${cents(model, cell.minor)}${row.partial[index] ? ' so far, a blank is left out' : ''}`
     : total && index > model.lastReached ? 'not reached yet' : cell === 'blank' || total && row.partial[index] ? index > model.lastReached ? 'blank, month not reached' : 'blank' : total ? 'nothing' : 'not on that month’s sheet';
   return <span className={`yv-marks is-${side}${credit ? ' is-credit' : ''}`} role="img" aria-label={row.cells.map((cell, index) => `${short(index)} ${said(cell, index)}`).join(', ')}>
-    {row.cells.map((cell, index) => <span key={index} className={index === model.lastReached + 1 ? 'is-after' : undefined}>{mark(cell, index)}</span>)}
+    {row.cells.map((cell, index) => <span key={index} className={index === model.divider ? 'is-after' : undefined}>{mark(cell, index)}</span>)}
   </span>;
 }
 
-const Initials = ({ model }: { model: Year }) => <span className="yv-initials" aria-hidden="true">{monthNames.map((name, index) => <span key={name} className={`${index === model.current ? 'is-current' : ''}${index === model.lastReached + 1 ? ' is-after' : ''}`}>{name[0]}</span>)}</span>;
+const Initials = ({ model }: { model: Year }) => <span className="yv-initials" aria-hidden="true">{monthNames.map((name, index) => <span key={name} className={`${index === model.current ? 'is-current' : ''}${index === model.divider ? ' is-after' : ''}`}>{name[0]}</span>)}</span>;
 
 function MarksKey({ model, category }: { model: Year; category: boolean }) {
   const current = model.current >= 0 ? ` The line after ${monthNames[model.current][0]} marks the current month, ${monthNames[model.current]}.` : '';
@@ -165,8 +165,10 @@ function Months({ row, model, onOpen }: { row: Row; model: Year; onOpen: Open })
     const month = model.months[index];
     const later = index > model.lastReached;
     const label = <span className={index === model.current ? 'is-current' : undefined}>{short(index)}</span>;
-    return <li key={month.key}>{typeof cell === 'object' ? <button type="button" aria-label={`${month.name}: ${cents(model, cell.minor)}. Open ${month.name} ${model.year}`} onClick={() => onOpen(month.key, row.id)}>{label}<strong>{cents(model, cell.minor)}</strong></button>
-      : cell === 'blank' ? <button type="button" className={`is-blank${later ? ' is-later' : ''}`} aria-label={`${month.name}: blank${later ? ', month not reached' : ''}. Open ${month.name} ${model.year}`} onClick={() => onOpen(month.key, row.id)}>{label}<em>{later ? 'Not yet' : 'Blank'}</em></button>
+    // A category has no blank of its own: it waits on a blank item that carries it.
+    const waits = !row.id && row.partial[index] && !later;
+    return <li key={month.key}>{typeof cell === 'object' ? <button type="button" aria-label={`${month.name}: ${cents(model, cell.minor)}${waits ? ' so far, a blank is left out' : ''}. Open ${month.name} ${model.year}`} onClick={() => onOpen(month.key, row.id)}>{label}<strong className={waits ? 'yv-sofar' : undefined}>{cents(model, cell.minor)}</strong></button>
+      : cell === 'blank' || waits ? <button type="button" className={`is-blank${later ? ' is-later' : ''}`} aria-label={`${month.name}: blank${later ? ', month not reached' : ''}. Open ${month.name} ${model.year}`} onClick={() => onOpen(month.key, row.id)}>{label}<em>{later ? 'Not yet' : 'Blank'}</em></button>
       : <span className="yv-absent">{label}<i className="yv-dot" aria-hidden="true" /><span className="sr-only">{month.name}: {row.id ? 'not on that month’s sheet' : 'nothing'}</span></span>}</li>;
   })}</ul>;
 }
@@ -225,27 +227,30 @@ function YearTable({ model, onOpen, onBack }: { model: Year; onOpen: Open; onBac
   /** A total in a month: nothing to show before the month is reached, and marked when a blank is left out. */
   const sum = (minor: bigint, index: number, partial: boolean, empty: boolean) => index > model.lastReached && minor === 0n ? <span className="yv-dash" aria-label="Month not reached yet">–</span>
     : empty ? <><i className="yv-dot" aria-hidden="true" /><span className="sr-only">Nothing on that month’s sheet</span></> : <SoFar on={partial && index <= model.lastReached}>{amount(minor)}</SoFar>;
-  const totals = ([name, pick, total, soFar]: [string, (month: Year['months'][number]) => bigint, bigint, boolean]) => <tr key={name} className={name === 'Monthly remainder' ? 'is-remainder' : undefined}><th scope="row">{name}</th>
-    {model.months.map((month, index) => <td key={month.key}>{sum(pick(month), index, month.blanks > 0, !month.entered && month.blanks === 0)}</td>)}<td><SoFar on={soFar}>{amount(total)}</SoFar></td></tr>;
+  // Money in and money out are marked by their own side's blanks; the remainder by either side's.
+  const side = (direction?: 'in' | 'out') => model.sections.filter(section => !direction || section.direction === direction);
+  const totals = ([name, direction, pick, total]: [string, 'in' | 'out' | undefined, (month: Year['months'][number]) => bigint, bigint]) => <tr key={name}><th scope="row">{name}</th>
+    {model.months.map((month, index) => <td key={month.key} className={index === model.divider ? 'is-after' : undefined}>{sum(pick(month), index, side(direction).some(section => section.subtotal.partial[index]), side(direction).every(section => section.rows.every(row => row.cells[index] === 'absent')))}</td>)}
+    <td><SoFar on={side(direction).some(section => section.subtotal.soFar)}>{amount(total)}</SoFar></td></tr>;
   return <>
     <section className="yv-band is-slim" aria-label={`${model.year} summary`}>
       <div><button type="button" className="yv-back" onClick={onBack}><ArrowLeft />Overview</button><h1>Table of every amount</h1></div>
-      <p>{model.year} remainder <strong><SoFar on={model.blanks > 0}>{amount(model.remainder)}</SoFar></strong>{model.blanks > 0 && `so far, ${model.blanks} blank left out`}</p>
+      <p>{model.year} remainder <strong className={model.blanks > 0 ? 'yv-sofar' : undefined}>{amount(model.remainder)}</strong>{model.blanks > 0 && ` so far, ${model.blanks} blank left out`}</p>
     </section>
     <div className="yv-body">
       <ul className="yv-key" aria-label="Key"><li><i className="yv-blank" />Blank: no amount entered</li><li><i className="yv-blank is-later" />Blank, month not reached</li><li><i className="yv-dot" />Not on that month’s sheet, or nothing on it</li><li><span className="yv-sofar">1,500.00</span>Total so far, a blank is left out</li><li><span className="yv-dash">–</span>Month not reached yet</li></ul>
       <div className="yv-table-scroll"><table className="yv-table">
-        <thead><tr><th scope="col">Item</th>{model.months.map((month, index) => <th scope="col" key={month.key} className={index === model.lastReached + 1 ? 'is-after' : undefined}>
+        <thead><tr><th scope="col">Item</th>{model.months.map((month, index) => <th scope="col" key={month.key} className={index === model.divider ? 'is-after' : undefined}>
           <button type="button" className={`text-button${index === model.current ? ' is-current' : ''}`} aria-label={`Open ${month.name} ${model.year}${month.blanks ? `, ${month.blanks} blank` : ''}`} onClick={() => onOpen(month.key)}>{short(index)}</button>{month.blanks > 0 && <small>{month.blanks} blank</small>}</th>)}<th scope="col">{model.year}</th></tr></thead>
         {(['in', 'out'] as const).map(direction => <tbody key={direction}>
           <tr className="yv-table-direction"><th scope="colgroup" colSpan={14}>Money {direction}</th></tr>
           {model.sections.filter(section => section.direction === direction).map(section => [
             <tr key={section.id} className={`yv-table-section tone-${section.tone}`}><th scope="colgroup" colSpan={14}><span>{section.name}</span></th></tr>,
-            ...section.rows.map(row => <tr key={row.key}><th scope="row">{row.name}</th>{row.cells.map((value, index) => <td key={index} className={index === model.lastReached + 1 ? 'is-after' : undefined}>{cell(row, value, index)}</td>)}<td><SoFar on={row.soFar}>{amount(row.total)}</SoFar></td></tr>),
-            <tr key={`${section.id}-subtotal`} className="yv-table-subtotal"><th scope="row">Subtotal</th>{section.subtotal.cells.map((value, index) => <td key={index} className={index === model.lastReached + 1 ? 'is-after' : undefined}>{sum(typeof value === 'object' ? value.minor : 0n, index, section.subtotal.partial[index], section.rows.every(row => row.cells[index] === 'absent'))}</td>)}<td><SoFar on={section.subtotal.soFar}>{amount(section.subtotal.total)}</SoFar></td></tr>,
+            ...section.rows.map(row => <tr key={row.key}><th scope="row">{row.name}</th>{row.cells.map((value, index) => <td key={index} className={index === model.divider ? 'is-after' : undefined}>{cell(row, value, index)}</td>)}<td><SoFar on={row.soFar}>{amount(row.total)}</SoFar></td></tr>),
+            <tr key={`${section.id}-subtotal`} className="yv-table-subtotal"><th scope="row">Subtotal</th>{section.subtotal.cells.map((value, index) => <td key={index} className={index === model.divider ? 'is-after' : undefined}>{sum(typeof value === 'object' ? value.minor : 0n, index, section.subtotal.partial[index], section.rows.every(row => row.cells[index] === 'absent'))}</td>)}<td><SoFar on={section.subtotal.soFar}>{amount(section.subtotal.total)}</SoFar></td></tr>,
           ])}
         </tbody>)}
-        <tfoot>{([['Money in', month => month.moneyIn, model.moneyIn, model.sections.some(section => section.direction === 'in' && section.subtotal.soFar)], ['Money out', month => month.moneyOut, model.moneyOut, model.sections.some(section => section.direction === 'out' && section.subtotal.soFar)], ['Monthly remainder', month => month.remainder, model.remainder, model.blanks > 0]] as Parameters<typeof totals>[0][]).map(totals)}</tfoot>
+        <tfoot>{([['Money in', 'in', month => month.moneyIn, model.moneyIn], ['Money out', 'out', month => month.moneyOut, model.moneyOut], ['Monthly remainder', undefined, month => month.remainder, model.remainder]] as Parameters<typeof totals>[0][]).map(totals)}</tfoot>
       </table></div>
       <p className="yv-foot-note">Read-only: select an amount to open its month and enter amounts there. Totals leave blank amounts out. All amounts in {model.currency}.</p>
     </div>

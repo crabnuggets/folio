@@ -197,12 +197,12 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
     return items;
   };
   const history = (action: 'undo' | 'redo') => { setToast(null); return perform(action, latest => api.command<'MonthlySheet'>(`/monthly-sheets/${month}/undo`, { undo_token: latest.undo_token }, { version: latest.version })); };
-  const changeMonth = (value: string) => {
+  const changeMonth = (value: string, slide = true) => {
     setAddSection(null); setToast(null);
     const ahead = value > (leaving?.month ?? month);
     clearTimeout(leaveTimer.current);
     if (value === month) { if (leaving) setArrival(ahead ? 'forward' : 'back'); setLeaving(undefined); clearTimeout(slideTimer.current); slideTimer.current = setTimeout(() => setSliding(false), 450); return; }
-    if (!prefersMotion()) { setMonth(value); return; }
+    if (!prefersMotion() || !slide) { setMonth(value); return; }
     setLeaving({ month: value, forward: ahead }); setSliding(true); clearTimeout(slideTimer.current);
     leaveTimer.current = setTimeout(() => {
       setLeaving(undefined); setArrival(ahead ? 'forward' : 'back'); setMonth(value);
@@ -233,7 +233,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
     setTimeout(() => { if (document.activeElement === from || document.activeElement === document.body) field.focus({ preventScroll: true }); }, 380);
   };
   // An amount chosen in the year view opens its month and is focused once that sheet has arrived.
-  const openFromYear = (target: string, id?: string) => { focusAfterOpen.current = id ? { month: target, id } : undefined; setYearView(undefined); changeMonth(target); };
+  const openFromYear = (target: string, id?: string) => { focusAfterOpen.current = id ? { month: target, id } : undefined; setYearView(undefined); changeMonth(target, false); };
   useEffect(() => {
     const wanted = focusAfterOpen.current;
     if (!wanted || yearView != null || leaving || sheet?.month !== wanted.month) return;
@@ -264,9 +264,9 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
       </div>
     </div></header>
     <div className="page">
-      <MonthTabs month={leaving?.month ?? month} yearView={yearView} current={currentMonth()} disabled={blocked || loading || !online} reason={blocked ? 'Save or discard your changes to switch months' : !online ? 'Reconnect to switch months' : undefined} onChange={value => { setYearView(undefined); changeMonth(value); }} onYear={setYearView} />
+      <MonthTabs month={leaving?.month ?? month} yearView={yearView} current={currentMonth()} disabled={blocked || loading || !online} reason={blocked ? 'Save or discard your changes to switch months' : !online ? 'Reconnect to switch months' : undefined} onChange={value => { focusAfterOpen.current = undefined; setYearView(undefined); changeMonth(value, yearView == null); }} onYear={setYearView} />
       <main id="main" className={`month-sheet${yearView != null ? ' is-year' : ''}`} tabIndex={-1}><div key={month} inert={Boolean(leaving)} className={`sheet-slide${leaving ? ` is-leaving-${leaving.forward ? 'forward' : 'back'}` : arrival ? ` is-entering-${arrival}` : ''}`}>
-        {yearView != null && <YearView api={api} year={yearView} now={currentMonth()} version={sheet?.version} onOpen={openFromYear} />}
+        {yearView != null && <YearView api={api} signedIn={signedIn} year={yearView} now={currentMonth()} version={sheet?.version} onOpen={openFromYear} />}
         {yearView == null && <><div className={`page-status${!online ? ' is-offline' : loading && !sheet ? ' is-loading' : ''}`} role="status">{!online ? "You're offline. Amounts you type stay here until you reconnect and save them. Closing this tab loses them." : loading && !sheet ? 'Loading your sheet. The server may take a moment to wake up.' : ''}</div>
         {jobs.undo?.status !== 'saved' && feedback('undo')}{jobs.redo?.status !== 'saved' && feedback('redo')}
         {loadError != null && <div className="notice is-error" role="alert"><p>{loadError instanceof ApiError && loadError.status < 500 ? errorMessage(loadError) : `Couldn't load ${formatMonth(month)}. Check your connection and try again.`}{sheet ? ' The amounts shown may be out of date.' : ''}</p><button type="button" className="primary" onClick={() => void load(loadedMonth.current !== month)}>Retry loading</button></div>}

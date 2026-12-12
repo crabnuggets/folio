@@ -101,8 +101,9 @@ export function yearModel(summary: Summary, now: string) {
     moneyIn: BigInt(summary.total.money_in_minor), moneyOut: BigInt(summary.total.money_out_minor), remainder: BigInt(summary.total.remainder_minor),
     hasAmounts: entered.some(Boolean),
     // "January to November" while the year is under way.
-    span: last < 0 ? '' : last === keys.length - 1 ? '' : `${monthNames[0]} to ${monthNames[last]}`,
-    current: keys.indexOf(now), lastReached: last,
+    span: last < 0 || last === keys.length - 1 ? '' : last === 0 ? monthNames[0] : `${monthNames[0]} to ${monthNames[last]}`,
+    // `divider` is the first month not reached yet, where a rule is drawn, when the year is under way.
+    current: keys.indexOf(now), lastReached: last, divider: last >= 0 ? last + 1 : -1,
     largest: largest && smallest && largest.key !== smallest.key ? largest : undefined,
     smallest: largest && smallest && largest.key !== smallest.key ? smallest : undefined,
     peak,
