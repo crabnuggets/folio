@@ -31,6 +31,7 @@ All successful commands return status 200 and `MonthlySheet`, with its ETag.
 | PUT | `/monthly-sheets/{month}/categories/{id}` | `MonthlyCategoryInput` |
 | POST | `/monthly-sheets/{month}/categories/{id}/remove` | `EmptyInput` |
 | GET | `/monthly-item-suggestions?month=YYYY-MM&section_id=UUID&q=text` | none |
+| GET | `/monthly-summary?from=YYYY-MM&to=YYYY-MM` | none |
 
 `open` persists missing recurring rows for exactly the requested month and seeds
 empty suggested sections. Reopening cannot duplicate rows or change amounts.
@@ -142,6 +143,18 @@ Suggestions return `{"items":[...]}`. Each suggestion has exactly `id`, `name`,
 Matches ignore case and repeated whitespace, include prior names, deduplicate by
 normalized current name and direction, rank current section before same direction,
 then frequency and recency, and return at most 10. Opposite directions never match.
+
+## Reading a range of months
+
+`GET /monthly-summary` reads at most 24 months for the year view and stores
+nothing. Each month is shown as opening it would show it, so a month nobody has
+opened lists its monthly recurring items, blank, with `opened` false. `items` has
+one entry for each section an item sat in; `amounts` is keyed by month, where a
+missing month means the item was not on that sheet in that section, null means
+blank and `"0"` means zero was entered. `by_section` gives each section's subtotal
+in every month, `by_category` counts every entered amount once under its
+category, and `months` and `total` give money in, money out, the monthly
+remainder and the number of blank items. Totals add entered amounts only.
 
 ## Recurrence and defaults
 

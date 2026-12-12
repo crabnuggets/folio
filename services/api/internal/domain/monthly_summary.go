@@ -16,6 +16,9 @@ type MonthlySummaryInput struct {
 	// ItemID narrows items and parts to one item.
 	ItemID string
 	Parts  bool
+	// BySection adds each section's subtotals, and lists an item once for each
+	// section it sat in, with the amounts of the months it was there.
+	BySection bool
 }
 type MonthlySummaryMonth struct {
 	Month string `json:"month"`
@@ -45,6 +48,13 @@ type MonthlySummaryItem struct {
 	Amounts     map[string]*Money `json:"amounts"`
 	TotalMinor  Money             `json:"total_minor"`
 	BlankMonths int               `json:"blank_months"`
+}
+
+// MonthlySummarySection is one section's subtotal in each month of the range.
+type MonthlySummarySection struct {
+	SectionID  string           `json:"section_id"`
+	Amounts    map[string]Money `json:"amounts"`
+	TotalMinor Money            `json:"total_minor"`
 }
 type MonthlySummaryCategory struct {
 	Direction  string           `json:"direction"`
@@ -76,6 +86,7 @@ type MonthlySummary struct {
 	Total            MonthlySummaryTotal        `json:"total"`
 	Items            []MonthlySummaryItem       `json:"items"`
 	ByCategory       []MonthlySummaryCategory   `json:"by_category"`
+	BySection        []MonthlySummarySection    `json:"by_section,omitempty"`
 	Parts            []MonthlySummaryPart       `json:"parts,omitempty"`
 }
 
@@ -179,6 +190,13 @@ func (s *State) SummarizeMonthlySheets(in MonthlySummaryInput) (MonthlySummary, 
 	}
 	items := map[string]*itemSum{}
 	categories := map[string]*categorySum{}
+	sections := map[string]*summarySum{}
+	if in.BySection {
+		for _, section := range s.MonthlySheet.Sections {
+			sections[section.ID] = &summarySum{}
+			result.BySection = append(result.BySection, MonthlySummarySection{SectionID: section.ID, Amounts: map[string]Money{}})
+		}
+	}
 	var incoming, outgoing summarySum
 	for _, sheet := range sheets {
 		_, opened := s.MonthlySheet.Rows[sheet.Month]
@@ -186,17 +204,25 @@ func (s *State) SummarizeMonthlySheets(in MonthlySummaryInput) (MonthlySummary, 
 		incoming.add(sheet.MoneyInMinor)
 		outgoing.add(sheet.MoneyOutMinor)
 		result.Total.MissingCount += sheet.MissingCount
-		for _, section := range sheet.Sections {
+		for at, section := range sheet.Sections {
+			if in.BySection {
+				result.BySection[at].Amounts[sheet.Month] = section.TotalMinor
+				sections[section.ID].add(section.TotalMinor)
+			}
 			for _, item := range section.Items {
 				if in.ItemID != "" && item.ID != in.ItemID {
 					continue
 				}
-				line := items[item.ID]
+				key := item.ID
+				if in.BySection {
+					key += section.ID
+				}
+				line := items[key]
 				if line == nil {
 					line = &itemSum{MonthlySummaryItem: MonthlySummaryItem{ID: item.ID, Name: item.Name, Direction: section.Direction, CategoryID: item.CategoryID, Amounts: map[string]*Money{}}}
-					items[item.ID] = line
+					items[key] = line
 				}
-				// The item's section is the one it has in its latest month of the range.
+				// Without rows by section, the item's section is the one it has in its latest month of the range.
 				line.SectionID = item.SectionID
 				line.Amounts[sheet.Month] = item.AmountMinor
 				if item.AmountMinor == nil {
@@ -263,8 +289,16 @@ func (s *State) SummarizeMonthlySheets(in MonthlySummaryInput) (MonthlySummary, 
 		if monthlyNameKey(a.Name) != monthlyNameKey(b.Name) {
 			return monthlyNameKey(a.Name) < monthlyNameKey(b.Name)
 		}
-		return a.ID < b.ID
+		if a.ID != b.ID {
+			return a.ID < b.ID
+		}
+		return a.SectionID < b.SectionID
 	})
+	for at := range result.BySection {
+		if result.BySection[at].TotalMinor, err = sections[result.BySection[at].SectionID].value(); err != nil {
+			return MonthlySummary{}, err
+		}
+	}
 	for _, sum := range categories {
 		if sum.TotalMinor, err = sum.total.value(); err != nil {
 			return MonthlySummary{}, err

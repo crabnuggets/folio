@@ -114,3 +114,42 @@ func TestMonthlySummaryAcrossMonths(t *testing.T) {
 		t.Fatalf("two years: %d %v", len(two), err)
 	}
 }
+
+func TestMonthlySummaryBySection(t *testing.T) {
+	s := NewState()
+	salary := monthlyAdd(t, s, "2026-01", monthlyIncome, "Salary", monthlyAmount(10000), false, nil)
+	gym := monthlyAdd(t, s, "2026-01", monthlyOther, "Gym", monthlyAmount(100), false, nil)
+	_, err := s.OpenMonthlySheet("2026-02")
+	monthlyCheck(t, err)
+	// The same item sits in another section the next month, blank.
+	if again := monthlyAdd(t, s, "2026-02", monthlyRecurring, "Gym", nil, false, nil); again != gym {
+		t.Fatal("the gym is a different item in the next month")
+	}
+	monthlyAdd(t, s, "2026-02", monthlyRecurring, "Savings", monthlyAmount(500), false, nil)
+
+	got, err := s.SummarizeMonthlySheets(MonthlySummaryInput{From: "2026-01", To: "2026-02", BySection: true})
+	monthlyCheck(t, err)
+	rows := map[string]MonthlySummaryItem{}
+	for _, item := range got.Items {
+		rows[item.ID+item.SectionID] = item
+	}
+	if len(got.Items) != 4 || len(rows[salary+monthlyIncome].Amounts) != 1 {
+		t.Fatalf("rows: %+v", got.Items)
+	}
+	if was, now := rows[gym+monthlyOther], rows[gym+monthlyRecurring]; len(was.Amounts) != 1 || *was.Amounts["2026-01"] != 100 || was.TotalMinor != 100 || len(now.Amounts) != 1 || now.Amounts["2026-02"] != nil || now.BlankMonths != 1 || now.TotalMinor != 0 {
+		t.Fatalf("moved item: %+v %+v", was, now)
+	}
+	subtotals := map[string]MonthlySummarySection{}
+	for _, section := range got.BySection {
+		subtotals[section.SectionID] = section
+	}
+	if len(got.BySection) != len(got.Sections) || subtotals[monthlyOther].Amounts["2026-01"] != 100 || subtotals[monthlyOther].Amounts["2026-02"] != 0 || subtotals[monthlyOther].TotalMinor != 100 || subtotals[monthlyRecurring].TotalMinor != 500 || subtotals[monthlyIncome].TotalMinor != 10000 {
+		t.Fatalf("by section: %+v", got.BySection)
+	}
+	// Without rows by section the item is listed once, in its latest section, and no subtotals are sent.
+	plain, err := s.SummarizeMonthlySheets(MonthlySummaryInput{From: "2026-01", To: "2026-02"})
+	monthlyCheck(t, err)
+	if len(plain.Items) != 3 || plain.BySection != nil {
+		t.Fatalf("plain: %+v", plain)
+	}
+}

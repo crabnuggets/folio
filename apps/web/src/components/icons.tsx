@@ -25,3 +25,8 @@ export const Download = () => <Icon><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></
 export const Upload = () => <Icon><path d="M12 15V4M7 8l5-5 5 5M5 20h14" /></Icon>;
 export const Key = () => <Icon><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></Icon>;
 export const SignOut = () => <Icon><path d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9" /></Icon>;
+export const YearGrid = () => <Icon><path d="M5 7h.01M9.67 7h.01M14.33 7h.01M19 7h.01M5 12h.01M9.67 12h.01M14.33 12h.01M19 12h.01M5 17h.01M9.67 17h.01M14.33 17h.01M19 17h.01" strokeWidth="2.9" /></Icon>;
+export const ChevronDown = () => <Icon stroke={2.4}><path d="m6 9 6 6 6-6" /></Icon>;
+export const ArrowRight = () => <Icon size={16}><path d="M5 12h14M13 6l6 6-6 6" /></Icon>;
+export const ArrowLeft = () => <Icon><path d="M19 12H5M11 6l-6 6 6 6" /></Icon>;
+export const Table = () => <Icon><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M3.5 10h17M3.5 15h17M10 4.5v15" /></Icon>;

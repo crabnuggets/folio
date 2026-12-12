@@ -33,6 +33,8 @@ Coverage runs on desktop and touch phone projects:
 - review-actions.spec.ts checks clear/Undo, skip/Undo, notes, rename and custom
   sections, including the stable Bill amount label after a section rename.
 - row-note.spec.ts keeps a long note on a phone to two whole lines above its explanations.
+- year.spec.ts reads a year without opening its months, checks the remainder, the
+  notes, a moved item, categories and the table, and opens a month from an amount.
 - session.spec.ts checks CSP, SPA/API/health routing, sign-in/sign-out, storage
   isolation, offline/read recovery, 320px reflow and keyboard entry/focus.
 
