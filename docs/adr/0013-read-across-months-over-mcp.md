@@ -1,6 +1,6 @@
 # ADR 0013: Read a range of months over MCP, with totals by category
 
-Status: Accepted by the user, 2026-12-11. Extends [ADR 0009](0009-recurring-item-changes-over-mcp.md) and [ADR 0011](0011-categories.md).
+Status: Accepted by the user, 2026-12-11. Extends [ADR 0009](0009-recurring-item-changes-over-mcp.md) and [ADR 0011](0011-categories.md). [ADR 0015](0015-year-view.md) reads the same summary for the web app's year view.
 
 ## Context
 

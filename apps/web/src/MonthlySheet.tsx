@@ -17,11 +17,15 @@ import { ItemRow } from './sheet/ItemRow';
 import { ManageCategories } from './sheet/ManageCategories';
 import { ClaudeKey, ImportDocuments, importStatusKey } from './sheet/ImportDocuments';
 import { ManageSections } from './sheet/ManageSections';
+import { YearView } from './year/YearView';
 import { currentMonth, findItem, type Item, type Job, type Perform, type Section, type Sheet, type Toast } from './sheet/shared';
 
 export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiClient; signedIn: boolean; onDirty(value: boolean): void; onLogout(): void }) {
   const [redoToken, setRedoToken] = useState<string>();
   const [month, setMonth] = useState(currentMonth);
+  // The year view replaces the month's sheet. The month stays loaded behind it.
+  const [yearView, setYearView] = useState<number>();
+  const focusAfterOpen = useRef<{ month: string; id: string }>(undefined);
   // A month change first slides the old sheet away, then loads the new month as it slides in.
   const [leaving, setLeaving] = useState<{ month: string; forward: boolean }>();
   const [arrival, setArrival] = useState<'forward' | 'back'>();
@@ -193,12 +197,12 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
     return items;
   };
   const history = (action: 'undo' | 'redo') => { setToast(null); return perform(action, latest => api.command<'MonthlySheet'>(`/monthly-sheets/${month}/undo`, { undo_token: latest.undo_token }, { version: latest.version })); };
-  const changeMonth = (value: string) => {
+  const changeMonth = (value: string, slide = true) => {
     setAddSection(null); setToast(null);
     const ahead = value > (leaving?.month ?? month);
     clearTimeout(leaveTimer.current);
     if (value === month) { if (leaving) setArrival(ahead ? 'forward' : 'back'); setLeaving(undefined); clearTimeout(slideTimer.current); slideTimer.current = setTimeout(() => setSliding(false), 450); return; }
-    if (!prefersMotion()) { setMonth(value); return; }
+    if (!prefersMotion() || !slide) { setLeaving(undefined); setArrival(undefined); setMonth(value); return; }
     setLeaving({ month: value, forward: ahead }); setSliding(true); clearTimeout(slideTimer.current);
     leaveTimer.current = setTimeout(() => {
       setLeaving(undefined); setArrival(ahead ? 'forward' : 'back'); setMonth(value);
@@ -228,6 +232,14 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
     // Focus follows the scroll unless the person has moved on.
     setTimeout(() => { if (document.activeElement === from || document.activeElement === document.body) field.focus({ preventScroll: true }); }, 380);
   };
+  // An amount chosen in the year view opens its month and is focused once that sheet has arrived.
+  const openFromYear = (target: string, id?: string) => { focusAfterOpen.current = id ? { month: target, id } : undefined; setYearView(undefined); changeMonth(target, false); };
+  useEffect(() => {
+    const wanted = focusAfterOpen.current;
+    if (!wanted || yearView != null || leaving || sheet?.month !== wanted.month) return;
+    focusAfterOpen.current = undefined;
+    requestAnimationFrame(() => goToAmount(document.getElementById(`amount-${wanted.id}`) as HTMLInputElement | null));
+  }, [sheet, yearView, leaving]);
   const goToFirstBlank = () => goToAmount(document.querySelector<HTMLInputElement>('.amount-field:placeholder-shown:not(:disabled)'));
   const differing = sheet ? sheet.sections.flatMap(section => section.items).flatMap(item => { const text = comparisonText(item, sheet); return text ? [{ item, text }] : []; }) : [];
   const share = sheet && BigInt(sheet.money_in_minor) > 0n ? Number(BigInt(sheet.money_out_minor) * 100n / BigInt(sheet.money_in_minor)) : null;
@@ -239,8 +251,8 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
       <div className="topbar-lead"><Brand />{!summaryVisible && !sliding && sheet && <span className="topbar-remainder">{hasAmounts ? <>Remainder <strong>{formatMoney(sheet.remainder_minor, sheet.currency, sheet.currency_exponent)}</strong></> : 'No amounts yet'}{sheet.missing_count > 0 && <span className="topbar-blank">{sheet.missing_count} blank</span>}</span>}</div>
       <div className="topbar-tools">
         {failed ? <button type="button" className="save-status is-failed" onClick={() => document.querySelector('.row-notice.is-error')?.scrollIntoView?.({ block: 'center' })}><Alert />{status}</button> : <span className={`save-status${status === 'All changes saved' ? ' is-saved' : ' is-pending'}${status === 'All changes saved' && !hasEntries || !sheet && loading ? ' is-idle' : ''}`} role="status">{status === 'All changes saved' && <Check />}{status}</span>}
-        {importStatus?.available && <button type="button" className="import-button" disabled={!sheet || !available} onClick={() => setImportDialog('import')}><Upload /><span>Import</span></button>}
-        {(['undo', 'redo'] as const).map(action => <button type="button" key={action} className="icon-button" aria-label={action === 'undo' ? 'Undo' : 'Redo'} title={action === 'undo' ? 'Undo' : 'Redo'} disabled={blocked || !available || !sheet?.undo_token || (action === 'redo' ? redoToken !== sheet.undo_token : redoToken === sheet.undo_token)} onClick={() => void history(action)}>{action === 'undo' ? <Undo /> : <Redo />}</button>)}
+        {importStatus?.available && <button type="button" className="import-button" disabled={!sheet || !available || yearView != null} onClick={() => setImportDialog('import')}><Upload /><span>Import</span></button>}
+        {(['undo', 'redo'] as const).map(action => <button type="button" key={action} className="icon-button" aria-label={action === 'undo' ? 'Undo' : 'Redo'} title={action === 'undo' ? 'Undo' : 'Redo'} disabled={blocked || !available || yearView != null || !sheet?.undo_token || (action === 'redo' ? redoToken !== sheet.undo_token : redoToken === sheet.undo_token)} onClick={() => void history(action)}>{action === 'undo' ? <Undo /> : <Redo />}</button>)}
         <AppMenu signOutDisabled={blocked || loading} sectionsDisabled={!sheet || Boolean(leaving)} monthName={monthNames[Number((leaving?.month ?? month).slice(5)) - 1]} onSections={() => setManaging(true)} onCategories={() => setCategoryDialog('manage')} onByCategory={() => setCategoryDialog('summary')} onClaudeKey={importStatus?.available && sheet ? () => setImportDialog('key') : undefined} onLogout={onLogout} onExport={async () => {
           try {
             const result = await api.get<'Export'>('/exports');
@@ -252,14 +264,15 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
       </div>
     </div></header>
     <div className="page">
-      <MonthTabs month={leaving?.month ?? month} current={currentMonth()} disabled={blocked || loading || !online} reason={blocked ? 'Save or discard your changes to switch months' : !online ? 'Reconnect to switch months' : undefined} onChange={changeMonth} />
-      <main id="main" className="month-sheet" tabIndex={-1}><div key={month} inert={Boolean(leaving)} className={`sheet-slide${leaving ? ` is-leaving-${leaving.forward ? 'forward' : 'back'}` : arrival ? ` is-entering-${arrival}` : ''}`}>
-        <div className={`page-status${!online ? ' is-offline' : loading && !sheet ? ' is-loading' : ''}`} role="status">{!online ? "You're offline. Amounts you type stay here until you reconnect and save them. Closing this tab loses them." : loading && !sheet ? 'Loading your sheet. The server may take a moment to wake up.' : ''}</div>
+      <MonthTabs month={leaving?.month ?? month} yearView={yearView} current={currentMonth()} disabled={blocked || loading || !online} reason={blocked ? 'Save or discard your changes to switch months' : !online ? 'Reconnect to switch months' : undefined} onChange={value => { focusAfterOpen.current = undefined; setYearView(undefined); changeMonth(value, yearView == null); }} onYear={setYearView} />
+      <main id="main" className={`month-sheet${yearView != null ? ' is-year' : ''}`} tabIndex={-1}><div key={month} inert={Boolean(leaving)} className={`sheet-slide${leaving ? ` is-leaving-${leaving.forward ? 'forward' : 'back'}` : arrival ? ` is-entering-${arrival}` : ''}`}>
+        {yearView != null && <YearView api={api} signedIn={signedIn} year={yearView} now={currentMonth()} version={sheet?.version} onOpen={openFromYear} />}
+        {yearView == null && <><div className={`page-status${!online ? ' is-offline' : loading && !sheet ? ' is-loading' : ''}`} role="status">{!online ? "You're offline. Amounts you type stay here until you reconnect and save them. Closing this tab loses them." : loading && !sheet ? 'Loading your sheet. The server may take a moment to wake up.' : ''}</div>
         {jobs.undo?.status !== 'saved' && feedback('undo')}{jobs.redo?.status !== 'saved' && feedback('redo')}
         {loadError != null && <div className="notice is-error" role="alert"><p>{loadError instanceof ApiError && loadError.status < 500 ? errorMessage(loadError) : `Couldn't load ${formatMonth(month)}. Check your connection and try again.`}{sheet ? ' The amounts shown may be out of date.' : ''}</p><button type="button" className="primary" onClick={() => void load(loadedMonth.current !== month)}>Retry loading</button></div>}
-        {!sheet && loading && <SheetSkeleton />}
+        {!sheet && loading && <SheetSkeleton />}</>}
         {sheet && <>
-          {sheet.currency !== 'SGD' && <p className="notice">Historical {sheet.currency} amounts are read-only and preserved in export. No currency conversion has been applied.</p>}
+          {yearView == null && <>{sheet.currency !== 'SGD' && <p className="notice">Historical {sheet.currency} amounts are read-only and preserved in export. No currency conversion has been applied.</p>}
           <section className="summary" aria-label="Monthly summary">
             <div className="summary-figure"><h1>Monthly remainder</h1>
               <output ref={setSummaryElement} className={`remainder-figure${hasAmounts ? '' : ' is-empty'}`}>{hasAmounts ? <><span className="currency-code">{sheet.currency}</span> {shownNegative ? '−' : ''}{groupAmount(moneyInput(shownNegative ? remainder.slice(1) : remainder, sheet.currency_exponent))}</> : 'No amounts yet'}</output>
@@ -297,7 +310,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
               </section>;
             })}
           </div>)}</div>
-          <footer className="sheet-footer">All amounts in {sheet.currency}.</footer>
+          <footer className="sheet-footer">All amounts in {sheet.currency}.</footer></>}
           <Presence open={managing}><ManageSections sheet={sheet} disabled={blocked || !available} perform={perform} api={api} feedback={key => feedback(key)} onClose={() => setManaging(false)} /></Presence>
           <Presence open={categoryDialog === 'manage'}><ManageCategories sheet={sheet} disabled={blocked || !available} perform={perform} api={api} feedback={key => feedback(key)} undo={() => history('undo')} onClose={() => setCategoryDialog(undefined)} /></Presence>
           {importStatus && <Presence open={importDialog === 'import'}><ImportDocuments api={api} sheet={sheet} status={importStatus} onKey={() => setImportDialog('key-for-import')} onClose={() => setImportDialog(undefined)} /></Presence>}

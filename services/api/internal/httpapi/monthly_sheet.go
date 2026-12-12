@@ -80,6 +80,12 @@ func (s *server) monthlyRoutes(m *http.ServeMux) {
 			return st.RemoveMonthlyCategory(r.PathValue("month"), r.PathValue("id"), v)
 		})
 	})
+	m.HandleFunc("GET /api/v1/monthly-summary", func(w http.ResponseWriter, r *http.Request) {
+		s.read(w, r, func(st *domain.State) (any, int64, error) {
+			summary, err := st.SummarizeMonthlySheets(domain.MonthlySummaryInput{From: r.URL.Query().Get("from"), To: r.URL.Query().Get("to"), BySection: true})
+			return summary, 0, err
+		})
+	})
 	m.HandleFunc("GET /api/v1/monthly-item-suggestions", func(w http.ResponseWriter, r *http.Request) {
 		s.read(w, r, func(st *domain.State) (any, int64, error) {
 			result, err := st.SuggestMonthlyItems(r.URL.Query().Get("month"), r.URL.Query().Get("section_id"), r.URL.Query().Get("q"))

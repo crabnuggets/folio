@@ -1,6 +1,6 @@
 # ADR 0010: Rebuild the web UI on the Binder design
 
-Status: Accepted by the user, 2026-11-30. Replaces the web parts of the [visual design guide](../planning/10-visual-design.md).
+Status: Accepted by the user, 2026-11-30. Replaces the web parts of the [visual design guide](../planning/10-visual-design.md). [ADR 0015](0015-year-view.md) adds a Year tab to the month strip.
 
 ## Context
 

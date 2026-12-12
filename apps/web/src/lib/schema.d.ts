@@ -430,6 +430,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/monthly-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a range of at most 24 months for the year view: monthly totals, each item's amounts by section, section subtotals and totals by category. */
+        get: operations["getMonthlySummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -640,6 +657,73 @@ export interface components {
             sections: components["schemas"]["MonthlySection"][];
             /** @description The owner's categories, by name. */
             categories: components["schemas"]["MonthlyCategory"][];
+        };
+        MonthlySummaryMonth: {
+            month: components["schemas"]["MonthValue"];
+            /** @description False when the month holds nothing yet and shows only the items that recur into it, blank. */
+            opened: boolean;
+            money_in_minor: components["schemas"]["Money"];
+            money_out_minor: components["schemas"]["Money"];
+            remainder_minor: components["schemas"]["Money"];
+            missing_count: number;
+            pending_drafts: number;
+        };
+        MonthlySummaryTotal: {
+            money_in_minor: components["schemas"]["Money"];
+            money_out_minor: components["schemas"]["Money"];
+            remainder_minor: components["schemas"]["Money"];
+            missing_count: number;
+        };
+        /** @description One item in one section it sat in during the range. */
+        MonthlySummaryItem: {
+            id: components["schemas"]["UUID"];
+            name: string;
+            /** @enum {string} */
+            direction: "in" | "out";
+            section_id: components["schemas"]["UUID"];
+            category_id: components["schemas"]["UUID"] | null;
+            /** @description Keyed by month. A missing month means the item is not on that monthly sheet in this section, null means blank, and 0 means zero was entered. */
+            amounts: {
+                [key: string]: components["schemas"]["Money"] | null;
+            };
+            total_minor: components["schemas"]["Money"];
+            blank_months: number;
+        };
+        MonthlySummarySection: {
+            section_id: components["schemas"]["UUID"];
+            /** @description The section's subtotal in every month of the range. */
+            amounts: {
+                [key: string]: components["schemas"]["Money"];
+            };
+            total_minor: components["schemas"]["Money"];
+        };
+        /** @description Entered amounts counted under one category, or under none when category_id is null. */
+        MonthlySummaryCategory: {
+            /** @enum {string} */
+            direction: "in" | "out";
+            category_id: components["schemas"]["UUID"] | null;
+            name: string;
+            /** @description Keyed by month. A month with nothing counted under the category has no key. */
+            amounts: {
+                [key: string]: components["schemas"]["Money"];
+            };
+            total_minor: components["schemas"]["Money"];
+        };
+        /** @description A range of months read at once, each as opening it would show it. Totals add entered amounts only. Nothing is stored. */
+        MonthlySummary: {
+            from: components["schemas"]["MonthValue"];
+            to: components["schemas"]["MonthValue"];
+            /** Format: int64 */
+            version: number;
+            currency: components["schemas"]["Currency"];
+            currency_exponent: number;
+            sections: components["schemas"]["MonthlySectionDefinition"][];
+            categories: components["schemas"]["MonthlyCategory"][];
+            months: components["schemas"]["MonthlySummaryMonth"][];
+            total: components["schemas"]["MonthlySummaryTotal"];
+            items: components["schemas"]["MonthlySummaryItem"][];
+            by_category: components["schemas"]["MonthlySummaryCategory"][];
+            by_section: components["schemas"]["MonthlySummarySection"][];
         };
         MonthlyItemSuggestion: {
             id: components["schemas"]["UUID"];
@@ -5669,6 +5753,189 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonthlyItemSuggestions"];
+                };
+            };
+            /** @description Malformed request */
+            400: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Authenticated subject is not configured owner */
+            403: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Missing or inaccessible record */
+            404: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Domain conflict, closed month, or reused idempotency key */
+            409: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Stale resource version */
+            412: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Request body exceeds 1 MiB */
+            413: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unsupported media type */
+            415: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Invalid financial data */
+            422: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Missing version precondition */
+            428: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getMonthlySummary: {
+        parameters: {
+            query: {
+                from: components["schemas"]["MonthValue"];
+                to: components["schemas"]["MonthValue"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    /** @description Request correlation identifier. */
+                    "X-Request-ID"?: string;
+                    /** @description Financial API responses are never cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlySummary"];
                 };
             };
             /** @description Malformed request */
