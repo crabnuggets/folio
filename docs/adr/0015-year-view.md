@@ -8,7 +8,7 @@ Folio shows one monthly sheet at a time. The old spreadsheet could show a whole 
 
 ## Decision
 
-- The month strip gains a **Year** tab before January. Selected, it is ink and joins an ink band, which no monthly sheet has, so the change of view shows before anything is read. This is the one use of the ink fill besides the primary button. On the year, the year stepper changes the year shown and opens no month.
+- The month strip gains a **Year** tab before January. Selected, it is ink and joins an ink band, which no monthly sheet has, so the change of view shows before anything is read. On a phone, Year sits beside the year stepper instead, so the five month tabs get the full width; selected, it is an ink button above the same band. This is the one use of the ink fill besides the primary button. On the year, the year stepper changes the year shown and opens no month.
 - The year view is read-only. Every month, amount and blank in it opens that monthly sheet, with the item's amount focused. The monthly sheet stays the only place to enter amounts.
 - It leads with the year's remainder, money in minus money out, and where the money that came in went. Below are up to three notes (what is still blank, the largest remainder, the smallest), money in and money out for each month on one scale from zero, and each item's year as twelve marks. A switch shows categories in place of sections, counted by ADR 0011's rule. A table of every amount with its cents is one button away.
 - Blank, an entered zero, not on that month's sheet, and a month not reached yet each have their own mark. Totals leave blanks out, as the monthly sheet does, and a total that leaves one out is underlined with dashes and says so.
