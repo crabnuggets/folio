@@ -202,7 +202,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
     const ahead = value > (leaving?.month ?? month);
     clearTimeout(leaveTimer.current);
     if (value === month) { if (leaving) setArrival(ahead ? 'forward' : 'back'); setLeaving(undefined); clearTimeout(slideTimer.current); slideTimer.current = setTimeout(() => setSliding(false), 450); return; }
-    if (!prefersMotion() || !slide) { setMonth(value); return; }
+    if (!prefersMotion() || !slide) { setLeaving(undefined); setArrival(undefined); setMonth(value); return; }
     setLeaving({ month: value, forward: ahead }); setSliding(true); clearTimeout(slideTimer.current);
     leaveTimer.current = setTimeout(() => {
       setLeaving(undefined); setArrival(ahead ? 'forward' : 'back'); setMonth(value);
