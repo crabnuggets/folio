@@ -32,6 +32,8 @@ test('offline and failed read states preserve the sheet and recover without inve
 
 test('320 CSS pixel reflow and keyboard controls preserve labelled card entry and focus', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 }); await signIn(page); await noHorizontalOverflow(page);
+  // Month names fit inside their tabs, so neighbours never overlap.
+  expect(await page.locator('.month-tab').evaluateAll(tabs => tabs.filter(tab => tab.scrollWidth > tab.clientWidth).map(tab => tab.textContent))).toEqual([]);
   const trigger = page.getByRole('button', { name: 'Add item to Credit cards' }); await trigger.focus(); await page.keyboard.press('Enter');
   const form = page.getByRole('form', { name: 'Add item to Credit cards' }); await expect(form.getByRole('combobox', { name: 'Name' })).toBeFocused();
   await expect(form.getByLabel('Bill amount', { exact: true })).toBeVisible(); await noHorizontalOverflow(page);

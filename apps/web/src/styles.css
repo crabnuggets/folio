@@ -526,9 +526,10 @@ dialog::backdrop { background: var(--scrim); }
   .topbar-tools { gap: 4px; }
   .page { padding: 0 12px 40px; }
   .month-tabs { flex-wrap: wrap; padding: 0 4px; }
-  .year-stepper { width: 100%; height: 44px; margin: 0; }
+  .year-stepper { height: 44px; margin: 0; }
   .year-label { min-width: 0; padding: 0 4px; }
-  .month-tab { flex: 1 1 auto; min-width: 44px; padding: 0 8px; }
+  .month-strip { flex-basis: 100%; }
+  .month-tab { min-width: 44px; padding: 0 4px; }
   .month-sheet { gap: 24px; padding: 20px 14px 24px; border-radius: var(--radius-2xl); }
   .remainder-figure { font-size: 3.75rem; }
   .remainder-figure.is-empty { font-size: 2.5rem; }
@@ -573,7 +574,7 @@ dialog::backdrop { background: var(--scrim); }
   .topbar .brand-word { display: none; }
   .sheet-row { grid-template-columns: minmax(0, 1fr) 108px; }
   .amount-field { width: 108px; }
-  .month-tab { min-width: 40px; padding: 0 6px; font-size: .875rem; }
+  .month-tab { font-size: .875rem; }
   .remainder-figure { font-size: 3rem; }
   .section-rename { flex-wrap: wrap; }
 }
@@ -831,8 +832,9 @@ button.yv-fold { display: none; }
   .yv-wide { display: none; }
 }
 @media (max-width: 640px) {
-  .year-tab { width: 78px; margin-right: 13px; }
-  .year-tab::after { right: -8px; }
+  /* Year sits beside the year stepper, so the five month tabs get the full width. */
+  .year-tab, .year-tab[aria-pressed=true] { width: 88px; height: var(--control); margin: 0 0 0 auto; border-radius: var(--radius-md); }
+  .year-tab::after { content: none; }
   .yv-body { gap: 30px; padding: 20px 14px 28px; }
   .yv-band { gap: 24px; padding: 22px 18px 24px; }
   .yv-band.is-slim { padding: 14px; }
