@@ -47,6 +47,19 @@ test('the owner adds a Claude API key, imports a statement and accepts the propo
   await pending.getByRole('button', { name: 'Review Synthetic Cashback Card', exact: true }).click();
   await expect(dialog.getByText('Synthetic Bank statement dated 21 Nov 2026.', { exact: false })).toBeVisible();
   await expect(dialog.getByText('FairPrice')).toBeVisible();
+  // Each explanation's name, category and amount share a line, and on a wide screen the categories share a column.
+  const rows = await dialog.locator('.explanation-list > div:has(select)').evaluateAll(list => list.map(row => {
+    const [name, category, amount] = ['dt', 'select', '.explanation-amount'].map(part => row.querySelector(part)!.getBoundingClientRect());
+    const middle = (box: DOMRect) => (box.top + box.bottom) / 2;
+    return { left: category.left, category: middle(category) - middle(name), amount: middle(amount) - middle(name) };
+  }));
+  expect(rows).toHaveLength(3);
+  for (const row of rows) {
+    expect(Math.abs(row.amount)).toBeLessThan(2);
+    if (test.info().project.name !== 'desktop-chromium') continue;
+    expect(Math.abs(row.category)).toBeLessThan(2);
+    expect(Math.abs(row.left - rows[0].left)).toBeLessThan(1);
+  }
   await dialog.getByRole('button', { name: 'Accept proposal', exact: true }).click();
   await expect.poll(async () => (await backend.get<'MonthlySheet'>(`/monthly-sheets/${month}`)).money_out_minor).toBe('64218');
   const card = (await backend.get<'MonthlySheet'>(`/monthly-sheets/${month}`)).sections.flatMap(section => section.items).find(item => item.name === 'Synthetic Cashback Card')!;
