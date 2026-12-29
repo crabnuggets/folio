@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 )
@@ -204,76 +205,65 @@ func minorValue(amount *Money) any {
 // materializing rows or changing totals. existing reports that the source was
 // already proposed; the stored proposal is returned unchanged.
 func (s *State) CreateMonthlyDraft(in MonthlyDraftInput) (d MonthlyDraft, existing bool, err error) {
-	return s.stageMonthlyDraft(in, "")
+	return s.stageMonthlyDraft(in, "", false)
 }
 
 // CreateMonthlyAmendment stages a proposal to change the amount or explanations of
 // an item that already has an amount in the month. The explanations replace the
 // item's breakdown. The item's name, section, note, and recurrence are kept.
 func (s *State) CreateMonthlyAmendment(in MonthlyDraftInput, itemID string) (d MonthlyDraft, existing bool, err error) {
-	return s.stageMonthlyDraft(in, itemID)
+	return s.stageMonthlyDraft(in, itemID, false)
+}
+
+// ImportMonthlyDraft stages a proposal from a document the owner imported in Folio,
+// as an amendment when itemID is set. Importing again is the owner's own act, so a
+// proposal they rejected from the same source does not stand in the way.
+func (s *State) ImportMonthlyDraft(in MonthlyDraftInput, itemID string) (d MonthlyDraft, existing bool, err error) {
+	return s.stageMonthlyDraft(in, itemID, true)
+}
+
+// ReplyMonthlyDraft stages a further proposal the owner asked Claude for, as an
+// amendment when itemID is set. A source can then have several, such as one bill
+// split in two, so a source identity already in use gets a number.
+func (s *State) ReplyMonthlyDraft(in MonthlyDraftInput, itemID string) (MonthlyDraft, error) {
+	in.SourceID, in.ExternalID = strings.TrimSpace(in.SourceID), strings.TrimSpace(in.ExternalID)
+	external := in.ExternalID
+	for n := 2; s.proposalFrom(in.SourceID, in.ExternalID) != nil; n++ {
+		in.ExternalID = fmt.Sprintf("%s #%d", external, n)
+	}
+	d, _, err := s.stageMonthlyDraft(in, itemID, false)
+	return d, err
+}
+
+// proposalFrom returns the proposal made under a source identity, or nil. A rejected
+// one is returned only when there is no other, and then the latest.
+func (s *State) proposalFrom(sourceID, externalID string) *MonthlyDraft {
+	var found *MonthlyDraft
+	for _, d := range s.MonthlyDrafts {
+		if d.SourceID == sourceID && d.ExternalID == externalID && (found == nil || found.State == "rejected" && (d.State != "rejected" || d.CreatedAt.After(found.CreatedAt))) {
+			found = &d
+		}
+	}
+	return found
 }
 
 // Source identity is durable even after editing, rejecting, accepting, or Undo.
-func (s *State) stageMonthlyDraft(in MonthlyDraftInput, itemID string) (MonthlyDraft, bool, error) {
-	in.Name = monthlyName(in.Name)
-	in.SourceID, in.ExternalID = strings.TrimSpace(in.SourceID), strings.TrimSpace(in.ExternalID)
-	in.Explanations = normalizeExplanations(in.Explanations)
-	if in.SourceID == "" || len(in.SourceID) > 120 || in.ExternalID == "" || len(in.ExternalID) > 500 || len(in.Evidence) > 4000 || len(in.Explanations) > 100 {
-		return MonthlyDraft{}, false, Invalid("Provide bounded source identity, evidence, and at most 100 explanations")
-	}
-	if itemID != "" {
-		// The item, not the assistant's wording, determines an amendment's name and section.
-		in.SectionID, in.Name = "", ""
-	}
-	names, err := draftCategoryNames(in)
+// pastRejected proposes again from a source whose proposal the owner rejected.
+func (s *State) stageMonthlyDraft(in MonthlyDraftInput, itemID string, pastRejected bool) (MonthlyDraft, bool, error) {
+	in, names, err := cleanMonthlyDraft(in, itemID)
 	if err != nil {
 		return MonthlyDraft{}, false, err
 	}
-	in.Categories = nil
 	digest := proposalFingerprint(in, itemID, names)
-	for _, d := range s.MonthlyDrafts {
-		if d.SourceID == in.SourceID && d.ExternalID == in.ExternalID {
-			if d.ProposalHash != digest {
-				return MonthlyDraft{}, false, Fail(409, "SOURCE_CONFLICT", fmt.Sprintf("This source identity already belongs to a different %s proposal (id %s): %q for %s, amount_minor %v, with %d explanations. Tell the owner instead of proposing again. Propose under a new identity only if the owner asks for a separate proposal.", d.State, d.ID, d.Name, d.Month, minorValue(d.AmountMinor), len(d.Explanations)))
-			}
-			return d, true, nil
+	if d := s.proposalFrom(in.SourceID, in.ExternalID); d != nil && !(pastRejected && d.State == "rejected") {
+		if d.ProposalHash != digest {
+			return MonthlyDraft{}, false, Fail(409, "SOURCE_CONFLICT", fmt.Sprintf("This source identity already belongs to a different %s proposal (id %s): %q for %s, amount_minor %v, with %d explanations. Tell the owner instead of proposing again. Propose under a new identity only if the owner asks for a separate proposal.", d.State, d.ID, d.Name, d.Month, minorValue(d.AmountMinor), len(d.Explanations)))
 		}
+		return *d, true, nil
 	}
-	in, suggested, err := s.resolveDraftCategories(in, names)
+	in, amendment, suggested, err := s.resolveMonthlyDraft(in, itemID, names, nil)
 	if err != nil {
 		return MonthlyDraft{}, false, err
-	}
-	var amendment *MonthlyAmendment
-	if itemID != "" {
-		if in.AmountMinor == nil || in.RepeatMonthly || in.UsualAmountMinor != nil {
-			return MonthlyDraft{}, false, Invalid("An amendment needs the item's full amount and cannot change its recurrence")
-		}
-		if !ValidMonth(in.Month) {
-			return MonthlyDraft{}, false, Invalid("Invalid monthly sheet month")
-		}
-		row, ok := s.MonthlySheet.Rows[in.Month][itemID]
-		if !ok || row.Removed {
-			return MonthlyDraft{}, false, NotFound()
-		}
-		if row.AmountMinor == nil {
-			return MonthlyDraft{}, false, Invalid("Only an item with an amount can be amended. Propose a monthly amount for the blank item instead")
-		}
-		item := s.MonthlySheet.Items[itemID]
-		if *row.AmountMinor == *in.AmountMinor && sameExplanations(row.Explanations, in.Explanations) && (in.CategoryID == "" || in.CategoryID == item.CategoryID) {
-			return MonthlyDraft{}, false, Invalid("The amendment matches the entered amount, explanations and categories")
-		}
-		in.SectionID, in.Name = row.SectionID, item.Name
-		amendment = &MonthlyAmendment{ItemID: itemID, BaseAmountMinor: *row.AmountMinor, BaseExplanations: append([]MonthlyExplanation{}, row.Explanations...), BaseCategoryID: item.CategoryID}
-	}
-	if err := s.validateMonthlyDraft(in); err != nil {
-		return MonthlyDraft{}, false, err
-	}
-	if in.RepeatMonthly {
-		section, _ := s.monthlySection(in.SectionID)
-		if item, exists := s.findMonthlyItem(in.Name, section.Direction, ""); exists {
-			return MonthlyDraft{}, false, Invalid(fmt.Sprintf("%q is already an item (id %s). Leave repeat_monthly unset to propose its amount, or use propose_recurring_item_change to change its recurrence", item.Name, item.ID))
-		}
 	}
 	if err := CheckVersion(s.MonthlySheet.Version, in.SheetVersion); err != nil {
 		return MonthlyDraft{}, false, err
@@ -282,6 +272,103 @@ func (s *State) stageMonthlyDraft(in MonthlyDraftInput, itemID string) (MonthlyD
 	s.MonthlyDrafts[d.ID] = d
 	s.AuditChange("monthly_draft.created", d.ID, "", nil, d)
 	return d, false, nil
+}
+
+// cleanMonthlyDraft normalizes and bounds a proposal's text, and returns its
+// category names separately from the rest.
+func cleanMonthlyDraft(in MonthlyDraftInput, itemID string) (MonthlyDraftInput, MonthlyDraftCategoryNames, error) {
+	in.Name = monthlyName(in.Name)
+	in.SourceID, in.ExternalID = strings.TrimSpace(in.SourceID), strings.TrimSpace(in.ExternalID)
+	in.Explanations = normalizeExplanations(in.Explanations)
+	if in.SourceID == "" || len(in.SourceID) > 120 || in.ExternalID == "" || len(in.ExternalID) > 500 || len(in.Evidence) > 4000 || len(in.Explanations) > 100 {
+		return in, MonthlyDraftCategoryNames{}, Invalid("Provide bounded source identity, evidence, and at most 100 explanations")
+	}
+	if itemID != "" {
+		// The item, not the assistant's wording, determines an amendment's name and section.
+		in.SectionID, in.Name = "", ""
+	}
+	names, err := draftCategoryNames(in)
+	in.Categories = nil
+	return in, names, err
+}
+
+// resolveMonthlyDraft turns a cleaned proposal into what is stored: its categories
+// by ID, the entered values it amends, and the categories it suggests. revised is
+// the proposal it replaces, or nil for a new one.
+func (s *State) resolveMonthlyDraft(in MonthlyDraftInput, itemID string, names MonthlyDraftCategoryNames, revised *MonthlyDraft) (MonthlyDraftInput, *MonthlyAmendment, []MonthlyCategory, error) {
+	in, suggested, err := s.resolveDraftCategories(in, names, revised)
+	if err != nil {
+		return in, nil, nil, err
+	}
+	var amendment *MonthlyAmendment
+	if itemID != "" {
+		if in.AmountMinor == nil || in.RepeatMonthly || in.UsualAmountMinor != nil {
+			return in, nil, nil, Invalid("An amendment needs the item's full amount and cannot change its recurrence")
+		}
+		if !ValidMonth(in.Month) {
+			return in, nil, nil, Invalid("Invalid monthly sheet month")
+		}
+		row, ok := s.MonthlySheet.Rows[in.Month][itemID]
+		if !ok || row.Removed {
+			return in, nil, nil, NotFound()
+		}
+		if row.AmountMinor == nil {
+			return in, nil, nil, Invalid("Only an item with an amount can be amended. Propose a monthly amount for the blank item instead")
+		}
+		item := s.MonthlySheet.Items[itemID]
+		if *row.AmountMinor == *in.AmountMinor && sameExplanations(row.Explanations, in.Explanations) && (in.CategoryID == "" || in.CategoryID == item.CategoryID) {
+			return in, nil, nil, Invalid("The amendment matches the entered amount, explanations and categories")
+		}
+		in.SectionID, in.Name = row.SectionID, item.Name
+		amendment = &MonthlyAmendment{ItemID: itemID, BaseAmountMinor: *row.AmountMinor, BaseExplanations: append([]MonthlyExplanation{}, row.Explanations...), BaseCategoryID: item.CategoryID}
+	}
+	if err := s.validateMonthlyDraft(in); err != nil {
+		return in, nil, nil, err
+	}
+	if in.RepeatMonthly {
+		section, _ := s.monthlySection(in.SectionID)
+		if item, exists := s.findMonthlyItem(in.Name, section.Direction, ""); exists {
+			return in, nil, nil, Invalid(fmt.Sprintf("%q is already an item (id %s). Leave repeat_monthly unset to propose its amount, or use propose_recurring_item_change to change its recurrence", item.Name, item.ID))
+		}
+	}
+	return in, amendment, suggested, nil
+}
+
+// ReviseMonthlyDraft replaces what a pending proposal would change, at the owner's
+// request. It keeps the proposal's source identity, month and recurrence, and
+// compares an amendment with the values entered now. Empty evidence keeps the
+// proposal's own. changed is false when the revision says the same as before.
+func (s *State) ReviseMonthlyDraft(id string, in MonthlyDraftInput, itemID string, expected int64) (d MonthlyDraft, changed bool, err error) {
+	before, err := s.pendingMonthlyDraft(id, expected)
+	if err != nil {
+		return before, false, err
+	}
+	if before.RecurrenceChange != nil {
+		return before, false, errRecurrenceChangeFixed
+	}
+	in.Month, in.SourceID, in.ExternalID, in.SheetVersion = before.Month, before.SourceID, before.ExternalID, before.SheetVersion
+	in.RepeatMonthly, in.UsualAmountMinor = before.RepeatMonthly, before.UsualAmountMinor
+	if strings.TrimSpace(in.Evidence) == "" {
+		in.Evidence = before.Evidence
+	}
+	in, names, err := cleanMonthlyDraft(in, itemID)
+	if err != nil {
+		return before, false, err
+	}
+	in, amendment, suggested, err := s.resolveMonthlyDraft(in, itemID, names, &before)
+	if err != nil {
+		return before, false, err
+	}
+	d = before
+	d.MonthlyDraftInput, d.Amendment = in, amendment
+	if reflect.DeepEqual(d, before) {
+		return before, false, nil
+	}
+	d.NewCategories = suggested
+	d.Touch()
+	s.MonthlyDrafts[id] = d
+	s.AuditChange("monthly_draft.revised", id, "", before, d)
+	return d, true, nil
 }
 
 // CreateMonthlyRecurrenceChange stages a proposal to change an item's recurrence
@@ -354,13 +441,16 @@ func (s *State) pendingMonthlyDraft(id string, expected int64) (MonthlyDraft, er
 	}
 	return d, nil
 }
+
+var errRecurrenceChangeFixed = Invalid("A recurring item change cannot be edited. Reject it, or accept it and change the item on the sheet")
+
 func (s *State) EditMonthlyDraft(id string, in MonthlyDraftEdit, expected int64) (MonthlyDraft, error) {
 	d, err := s.pendingMonthlyDraft(id, expected)
 	if err != nil {
 		return d, err
 	}
 	if d.RecurrenceChange != nil {
-		return d, Invalid("A recurring item change cannot be edited. Reject it, or accept it and change the item on the sheet")
+		return d, errRecurrenceChangeFixed
 	}
 	in.Name = monthlyName(in.Name)
 	if d.Amendment != nil && (in.SectionID != d.SectionID || in.Name != d.Name) {
@@ -411,6 +501,18 @@ func (s *State) EditMonthlyDraft(id string, in MonthlyDraftEdit, expected int64)
 	return d, nil
 }
 func (s *State) RejectMonthlyDraft(id string, expected int64) (MonthlyDraft, error) {
+	return s.rejectMonthlyDraft(id, expected, "monthly_draft.rejected")
+}
+
+// WithdrawMonthlyDraft rejects a proposal because the owner asked Claude to drop it.
+func (s *State) WithdrawMonthlyDraft(id string, expected int64) (MonthlyDraft, error) {
+	if s.MonthlyDrafts[id].RecurrenceChange != nil {
+		return MonthlyDraft{}, errRecurrenceChangeFixed
+	}
+	return s.rejectMonthlyDraft(id, expected, "monthly_draft.withdrawn")
+}
+
+func (s *State) rejectMonthlyDraft(id string, expected int64, action string) (MonthlyDraft, error) {
 	d, err := s.pendingMonthlyDraft(id, expected)
 	if err != nil {
 		return d, err
@@ -419,7 +521,7 @@ func (s *State) RejectMonthlyDraft(id string, expected int64) (MonthlyDraft, err
 	d.State = "rejected"
 	d.Touch()
 	s.MonthlyDrafts[id] = d
-	s.AuditChange("monthly_draft.rejected", id, "", before, d)
+	s.AuditChange(action, id, "", before, d)
 	return d, nil
 }
 
@@ -571,8 +673,9 @@ func draftCategoryNames(in MonthlyDraftInput) (MonthlyDraftCategoryNames, error)
 
 // resolveDraftCategories turns category names into the owner's categories, and
 // returns the names the owner does not have as suggestions. An explanation
-// proposed without a category takes the one its name had most recently.
-func (s *State) resolveDraftCategories(in MonthlyDraftInput, names MonthlyDraftCategoryNames) (MonthlyDraftInput, []MonthlyCategory, error) {
+// proposed without a category takes the one its name had most recently. A revision
+// instead leaves it without one, and keeps the IDs revised gave its suggestions.
+func (s *State) resolveDraftCategories(in MonthlyDraftInput, names MonthlyDraftCategoryNames, revised *MonthlyDraft) (MonthlyDraftInput, []MonthlyCategory, error) {
 	var suggested []MonthlyCategory
 	resolve := func(name string) string {
 		if name == "" {
@@ -586,11 +689,22 @@ func (s *State) resolveDraftCategories(in MonthlyDraftInput, names MonthlyDraftC
 				return category.ID
 			}
 		}
-		suggested = append(suggested, MonthlyCategory{NewID(), name})
+		fresh := MonthlyCategory{NewID(), name}
+		if revised != nil {
+			for _, category := range revised.NewCategories {
+				if monthlyNameKey(category.Name) == monthlyNameKey(name) {
+					fresh = category
+				}
+			}
+		}
+		suggested = append(suggested, fresh)
 		return suggested[len(suggested)-1].ID
 	}
 	in.CategoryID = resolve(names.Item)
-	remembered := s.rememberedMonthlyCategories()
+	remembered := map[string]string{}
+	if revised == nil {
+		remembered = s.rememberedMonthlyCategories()
+	}
 	in.Explanations = append([]MonthlyExplanation{}, in.Explanations...)
 	for i := range in.Explanations {
 		in.Explanations[i].CategoryID = ""

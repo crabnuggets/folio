@@ -45,8 +45,8 @@ type claudeStub struct {
 	respond func(call claudeCall) claudeReply
 }
 
-// note returns the owner's note as it reached Claude.
-func (c claudeCall) note() string {
+// text returns the last block Claude was sent, after any files.
+func (c claudeCall) text() string {
 	messages, _ := c.body["messages"].([]any)
 	if len(messages) == 0 {
 		return ""
@@ -56,8 +56,27 @@ func (c claudeCall) note() string {
 		return ""
 	}
 	text, _ := content[len(content)-1].(map[string]any)["text"].(string)
-	_, note, _ := strings.Cut(text, "Owner's note:\n")
+	return text
+}
+
+// note returns the owner's note as it reached Claude.
+func (c claudeCall) note() string {
+	_, note, _ := strings.Cut(c.text(), "Owner's note:\n")
 	return note
+}
+
+// message returns the owner's reply as it reached Claude, or "" for an import.
+func (c claudeCall) message() string {
+	_, message, _ := strings.Cut(c.text(), "Owner's message:\n")
+	return message
+}
+
+// pending returns the proposals Claude was shown.
+func (c claudeCall) pending() []map[string]any {
+	_, rest, _ := strings.Cut(c.text(), "Pending proposals:\n")
+	var proposals []map[string]any
+	_ = json.NewDecoder(strings.NewReader(rest)).Decode(&proposals)
+	return proposals
 }
 
 func newClaudeStub(respond func(call claudeCall) claudeReply) *claudeStub {

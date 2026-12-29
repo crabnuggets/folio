@@ -66,6 +66,11 @@ with this secret and never returns it. `POST /api/v1/monthly-sheets/{month}/impo
 sends the owner's files, the monthly sheet and an optional note to Claude in one
 request, and stages each answer as a pending proposal. Without the secret the
 import routes report `IMPORT_UNAVAILABLE` and the web app hides the import.
+`POST /api/v1/monthly-sheets/{month}/proposals/reply` sends the owner's message about
+the pending proposals, with the conversation and files the browser still has, and
+applies Claude's changes to those proposals, all or none
+([ADR 0016](../../docs/adr/0016-reply-to-claude-about-proposals.md)). Folio stores
+neither the files nor the conversation.
 Changing the secret makes a saved key unreadable; the owner pastes the key again.
 Tests use a stand-in Claude API and never call the real one.
 

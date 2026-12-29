@@ -276,3 +276,111 @@ func TestMonthlyAmendmentRefusals(t *testing.T) {
 		t.Fatal("refused amendment changed state")
 	}
 }
+
+func TestReviseMonthlyDraftReplacesAPendingProposalInPlace(t *testing.T) {
+	s := NewState()
+	in := proposal(s, "revise")
+	in.Explanations = []MonthlyExplanation{{Name: "Grocer", AmountMinor: 700}, {Name: "Taxi", AmountMinor: 300}}
+	in.Categories = &MonthlyDraftCategoryNames{Explanations: []string{"Groceries", "Night rides"}}
+	d, _, err := s.CreateMonthlyDraft(in)
+	monthlyCheck(t, err)
+	suggested := d.NewCategories[0].ID
+
+	same := in
+	same.SourceID, same.ExternalID, same.Evidence = "", "", ""
+	unchanged, changed, err := s.ReviseMonthlyDraft(d.ID, same, "", d.Version)
+	monthlyCheck(t, err)
+	if changed || unchanged.Version != d.Version {
+		t.Fatal("a revision that says the same changed the proposal")
+	}
+
+	split := in
+	split.Explanations = []MonthlyExplanation{{Name: "Grocer", AmountMinor: 700}, {Name: "Taxi home", AmountMinor: 200}, {Name: "Taxi", AmountMinor: 100}}
+	split.Categories = &MonthlyDraftCategoryNames{Explanations: []string{"", "night rides", "Night rides"}}
+	split.SourceID, split.ExternalID, split.Evidence = "other", "other", ""
+	revised, changed, err := s.ReviseMonthlyDraft(d.ID, split, "", d.Version)
+	monthlyCheck(t, err)
+	if !changed || len(s.MonthlyDrafts) != 1 || revised.Version != d.Version+1 || revised.SourceID != d.SourceID || revised.ExternalID != d.ExternalID || revised.Evidence != d.Evidence {
+		t.Fatalf("revision did not keep the proposal's identity: %+v", revised)
+	}
+	if e := revised.Explanations; len(e) != 3 || e[0].CategoryID != "" || e[1].CategoryID != suggested || e[2].CategoryID != suggested || len(revised.NewCategories) != 1 {
+		t.Fatalf("revised categories: %+v, suggested %+v", e, revised.NewCategories)
+	}
+	// Reading the same document again still finds the proposal it became.
+	if again, existing, err := s.CreateMonthlyDraft(in); err != nil || !existing || again.ID != d.ID {
+		t.Fatalf("re-reading a revised proposal's document: %v", err)
+	}
+
+	_, _, err = s.ReviseMonthlyDraft(d.ID, split, "", d.Version)
+	aeErrorCode(t, err, "STALE_VERSION")
+	over := split
+	over.Explanations = []MonthlyExplanation{{Name: "Grocer", AmountMinor: 9999}}
+	over.Categories = nil
+	_, _, err = s.ReviseMonthlyDraft(d.ID, over, "", revised.Version)
+	aeErrorCode(t, err, "VALIDATION_FAILED")
+
+	// A proposal can turn out to be a change to an item that is already entered.
+	id := monthlyAdd(t, s, "2026-11", monthlyCards, "Entered card", monthlyAmount(900), false, nil)
+	amended, _, err := s.ReviseMonthlyDraft(d.ID, split, id, revised.Version)
+	monthlyCheck(t, err)
+	if amended.Name != "Entered card" || amended.Amendment == nil || amended.Amendment.BaseAmountMinor != 900 {
+		t.Fatalf("revision did not become an amendment: %+v", amended)
+	}
+	withdrawn, err := s.WithdrawMonthlyDraft(d.ID, amended.Version)
+	monthlyCheck(t, err)
+	if withdrawn.State != "rejected" || s.AuditEvents[len(s.AuditEvents)-1].Action != "monthly_draft.withdrawn" {
+		t.Fatal("withdrawing did not reject the proposal")
+	}
+	_, _, err = s.ReviseMonthlyDraft(d.ID, split, "", withdrawn.Version)
+	aeErrorCode(t, err, "DRAFT_RESOLVED")
+}
+
+func TestReviseMonthlyDraftLeavesRecurrenceAlone(t *testing.T) {
+	s := NewState()
+	in := proposal(s, "repeat")
+	in.AmountMinor, in.RepeatMonthly, in.UsualAmountMinor = nil, true, monthlyAmount(500)
+	d, _, err := s.CreateMonthlyDraft(in)
+	monthlyCheck(t, err)
+	in.Name, in.RepeatMonthly, in.UsualAmountMinor = "Renamed", false, nil
+	revised, _, err := s.ReviseMonthlyDraft(d.ID, in, "", d.Version)
+	monthlyCheck(t, err)
+	if revised.Name != "Renamed" || !revised.RepeatMonthly || *revised.UsualAmountMinor != 500 || revised.AmountMinor != nil {
+		t.Fatalf("revision changed recurrence: %+v", revised)
+	}
+	item := monthlyAdd(t, s, "2026-11", monthlyCards, "Repeating", monthlyAmount(100), true, nil)
+	change, _, err := s.CreateMonthlyRecurrenceChange(MonthlyRecurrenceInput{Month: "2026-11", ItemID: item, SectionID: monthlyCards, SheetVersion: s.MonthlySheet.Version})
+	monthlyCheck(t, err)
+	_, _, err = s.ReviseMonthlyDraft(change.ID, in, "", change.Version)
+	aeErrorCode(t, err, "VALIDATION_FAILED")
+	_, err = s.WithdrawMonthlyDraft(change.ID, change.Version)
+	aeErrorCode(t, err, "VALIDATION_FAILED")
+}
+
+func TestImportAndReplyProposeAgainFromAUsedSource(t *testing.T) {
+	s := NewState()
+	in := proposal(s, "again")
+	d, _, err := s.ImportMonthlyDraft(in, "")
+	monthlyCheck(t, err)
+	changed := in
+	changed.AmountMinor = monthlyAmount(1300)
+	_, _, err = s.ImportMonthlyDraft(changed, "")
+	aeErrorCode(t, err, "SOURCE_CONFLICT")
+	_, err = s.RejectMonthlyDraft(d.ID, d.Version)
+	monthlyCheck(t, err)
+	next, existing, err := s.ImportMonthlyDraft(changed, "")
+	monthlyCheck(t, err)
+	if existing || next.ID == d.ID || next.State != "pending" {
+		t.Fatal("a rejected proposal stopped its document from being imported again")
+	}
+	// The waiting proposal answers for the source now, not the rejected one.
+	if found, existing, err := s.CreateMonthlyDraft(changed); err != nil || !existing || found.ID != next.ID {
+		t.Fatalf("lookup preferred the rejected proposal: %v", err)
+	}
+	second, err := s.ReplyMonthlyDraft(in, "")
+	monthlyCheck(t, err)
+	third, err := s.ReplyMonthlyDraft(in, "")
+	monthlyCheck(t, err)
+	if second.ExternalID != "again #2" || third.ExternalID != "again #3" {
+		t.Fatalf("replies reused a source identity: %q %q", second.ExternalID, third.ExternalID)
+	}
+}

@@ -57,6 +57,9 @@ func browserHandler(t *testing.T, webDistDir string) http.Handler {
 	// The import talks to a stand-in Claude API. The owner's note picks its answer,
 	// so a browser test can ask for a failure. No browser test calls the real API.
 	claude := newClaudeStub(func(call claudeCall) claudeReply {
+		if call.message() != "" {
+			return syntheticReply(call)
+		}
 		switch call.note() {
 		case "rejected":
 			return claudeReply{status: 401}
