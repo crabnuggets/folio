@@ -355,34 +355,40 @@ func knownToClaude(state *domain.State, month string) (string, error) {
 		if d.Month != month || d.State != "pending" {
 			continue
 		}
-		category := func(id string) string {
-			for _, c := range append(d.NewCategories, sheet.Categories...) {
-				if c.ID == id {
-					return c.Name
-				}
-			}
-			return ""
-		}
-		p := pendingProposal{ID: id, RepeatMonthly: d.RepeatMonthly, UsualAmountMinor: d.UsualAmountMinor, importedProposal: importedProposal{
-			Kind: "draft", SectionID: d.SectionID, Name: d.Name, Note: d.Note, Evidence: d.Evidence, SourceID: d.SourceID, ExternalID: d.ExternalID, Category: category(d.CategoryID), Explanations: []importedExplanation{},
-		}}
-		if d.AmountMinor != nil {
-			p.AmountMinor = strconv.FormatInt(int64(*d.AmountMinor), 10)
-		}
-		if d.Amendment != nil {
-			p.Kind, p.ItemID = "amendment", d.Amendment.ItemID
-		}
-		if d.RecurrenceChange != nil {
-			p.Kind, p.ItemID = "recurring item change", d.RecurrenceChange.ItemID
-		}
-		for _, e := range d.Explanations {
-			p.Explanations = append(p.Explanations, importedExplanation{Name: e.Name, AmountMinor: strconv.FormatInt(int64(e.AmountMinor), 10), Category: category(e.CategoryID)})
-		}
-		pending = append(pending, p)
+		pending = append(pending, pendingProposal{ID: id, RepeatMonthly: d.RepeatMonthly, UsualAmountMinor: d.UsualAmountMinor, importedProposal: shownProposal(state, d)})
 	}
 	sheetJSON, _ := json.Marshal(sheet)
 	pendingJSON, _ := json.Marshal(pending)
 	return "Month: " + month + "\n\nMonthly sheet:\n" + string(sheetJSON) + "\n\nPending proposals:\n" + string(pendingJSON), nil
+}
+
+// shownProposal describes a stored proposal in the shape of Claude's answer, with
+// its categories by name.
+func shownProposal(state *domain.State, d domain.MonthlyDraft) importedProposal {
+	category := func(id string) string {
+		for _, list := range [][]domain.MonthlyCategory{d.NewCategories, state.MonthlySheet.Categories} {
+			for _, c := range list {
+				if c.ID == id {
+					return c.Name
+				}
+			}
+		}
+		return ""
+	}
+	p := importedProposal{Kind: "draft", SectionID: d.SectionID, Name: d.Name, Note: d.Note, Evidence: d.Evidence, SourceID: d.SourceID, ExternalID: d.ExternalID, Category: category(d.CategoryID), Explanations: []importedExplanation{}}
+	if d.AmountMinor != nil {
+		p.AmountMinor = strconv.FormatInt(int64(*d.AmountMinor), 10)
+	}
+	if d.Amendment != nil {
+		p.Kind, p.ItemID = "amendment", d.Amendment.ItemID
+	}
+	if d.RecurrenceChange != nil {
+		p.Kind, p.ItemID = "recurring item change", d.RecurrenceChange.ItemID
+	}
+	for _, e := range d.Explanations {
+		p.Explanations = append(p.Explanations, importedExplanation{Name: e.Name, AmountMinor: strconv.FormatInt(int64(e.AmountMinor), 10), Category: category(e.CategoryID)})
+	}
+	return p
 }
 
 // importBlocks checks the files and turns each one into a content block.
