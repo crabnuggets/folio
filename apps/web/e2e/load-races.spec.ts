@@ -19,7 +19,7 @@ test('changing month cannot reuse a late load from the previous month', async ({
     await route.continue();
   });
   try {
-    await page.goto('/');
+    await page.goto('/sign-in');
     await page.getByLabel('Access token', { exact: false }).fill(bearer);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Income', exact: true })).toBeVisible();

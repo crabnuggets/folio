@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from '../src/App';
@@ -13,7 +13,8 @@ vi.mock('../src/lib/googleAuth', () => ({
     getSession: async () => ({ data: { session }, error: null }), startAutoRefresh() {}, stopAutoRefresh() {},
   } }),
 }));
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+beforeEach(() => { window.history.replaceState(null, '', '/'); sessionStorage.setItem('folio-auth', JSON.stringify(session)); });
+afterEach(() => { sessionStorage.clear(); cleanup(); vi.unstubAllGlobals(); });
 const settings: S['Settings'] = { currency: 'SGD', currency_exponent: 2, timezone: 'Asia/Singapore', version: 1 };
 const emptySheet: S['MonthlySheet'] = { month: '2026-10', version: 1, currency: 'SGD', currency_exponent: 2, currency_locked: false, undo_token: null, money_in_minor: '0', money_out_minor: '0', remainder_minor: '0', missing_count: 0, categories: [], sections: [] };
 

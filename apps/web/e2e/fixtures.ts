@@ -28,7 +28,7 @@ export const test = base.extend<{ backend: Backend }>({ backend: [async ({ playw
 }, { auto: true }] });
 export { expect };
 export async function signIn(page: Page) {
-  await page.goto('/'); await page.getByLabel('Access token', { exact: false }).fill(bearer);
+  await page.goto('/sign-in'); await page.getByLabel('Access token', { exact: false }).fill(bearer);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Add item to Income', exact: true })).toBeEnabled();
   await selectMonth(page, month);

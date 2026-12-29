@@ -8,7 +8,7 @@ import { MonthlySheet } from '../src/MonthlySheet';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 const settings: S['Settings'] = { currency: 'SGD', currency_exponent: 2, timezone: 'Asia/Singapore', version: 1 };
 const emptySheet: S['MonthlySheet'] = { month: '2026-10', version: 1, currency: 'SGD', currency_exponent: 2, currency_locked: false, undo_token: null, money_in_minor: '0', money_out_minor: '0', remainder_minor: '0', missing_count: 0, categories: [], sections: [{ id: 'income', name: 'Income', direction: 'in', amount_label: 'Amount', total_minor: '0', missing_count: 0, items: [] }] };
-function mount() { render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })}><App /></QueryClientProvider>); }
+function mount() { window.history.replaceState(null, '', '/sign-in'); render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })}><App /></QueryClientProvider>); }
 function transport() { return vi.fn<typeof fetch>(async (input, init) => {
   const url = String(input); if (url.endsWith('/settings')) return new Response(JSON.stringify(settings));
   if (url === '/auth/config') return new Response('{"development_key":true}');
@@ -124,4 +124,15 @@ it('opens a year list from the year and keeps the month when a year is picked', 
   expect(screen.queryByRole('list', { name: 'Year' })).toBeNull();
   await waitFor(() => expect(opened).toContain(`${Number(year) - 2}-${month}`));
   expect(selectedMonth()?.getAttribute('aria-label')).toMatch(new RegExp(`${Number(year) - 2}$`));
+});
+
+it('introduces Folio at the root and keeps the address in step with signing in and out', async () => {
+  window.history.replaceState(null, '', '/'); const fetch = transport(); vi.stubGlobal('fetch', fetch);
+  render(<QueryClientProvider client={new QueryClient()}><App /></QueryClientProvider>);
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('sheet for each month.');
+  for (const link of screen.getAllByRole('link', { name: 'Sign in' })) expect(link.getAttribute('href')).toBe('/sign-in');
+  expect(screen.queryByLabelText('Access token', { exact: false })).toBeNull(); expect(fetch).not.toHaveBeenCalled();
+  cleanup(); mount(); await signIn(); expect(window.location.pathname).toBe('/');
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' })); fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  await screen.findByRole('button', { name: 'Sign in' }); expect(window.location.pathname).toBe('/sign-in');
 });
