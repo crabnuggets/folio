@@ -537,6 +537,7 @@ button.import-remove { margin-right: auto; padding: 0; }
 /* Rows are inset for their hover background; the margin puts their text back on the dialog's edges. */
 .category-summary { display: flex; flex-direction: column; gap: 24px; margin-inline: -4px -8px; }
 .category-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; padding: 0 8px 0 4px; }
+.category-group > .hint { padding: 0 8px 0 4px; }
 .category-group-head h3 { font-size: 1.0625rem; font-weight: 800; }
 .category-group-head p { font-size: 1.125rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .category-line { display: grid; grid-template-columns: minmax(0, 12.5rem) minmax(40px, 1fr) 6.5rem; gap: 12px; width: 100%; padding: 0 8px 0 4px; border-radius: 10px; background: none; font-size: .9375rem; font-weight: 600; }
@@ -556,7 +557,7 @@ button.import-remove { margin-right: auto; padding: 0; }
 /* A narrow list, on a phone or in one half of an amendment, puts the category under the name and flush with it. */
 @container (max-width: 420px) {
   .explanation-list > div:has(.explanation-category) { flex-wrap: wrap; row-gap: 0; padding: 4px 0; }
-  .explanation-list > div:has(.explanation-category) dt { flex: 1 1 50%; padding-block: 0; }
+  .explanation-list > div:has(.explanation-category) dt { padding-block: 0; }
   .explanation-list > div:has(.explanation-category) .share-bar { margin-bottom: 0; }
   .explanation-category { order: 3; flex: 1 1 100%; }
   .explanation-category.is-text { padding-left: 0; }
@@ -697,7 +698,7 @@ dialog.is-closing::backdrop { animation: fade-out .2s forwards; }
 @media (forced-colors: active) { .bar i, .bar-key i, .swatch, .section-tab, .month-tab[aria-pressed=true] { forced-color-adjust: none; } }
 @media (max-width: 640px) {
   .import-button { flex: none; width: var(--control); padding: 0; }
-  .import-button span, .topbar-remainder > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .import-button span, .topbar-remainder > span:not(.topbar-blank) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 }
 
 /* Year view. The Year tab and its band are ink, so the change of view shows before anything is read. */
