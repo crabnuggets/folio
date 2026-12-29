@@ -3,7 +3,7 @@
   "short_name": "Folio",
   "description": "One sheet for each month.",
   "id": "/",
-  "start_url": "/",
+  "start_url": "/sign-in",
   "scope": "/",
   "display": "standalone",
   "theme_color": "#F1F2F8",

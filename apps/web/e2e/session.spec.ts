@@ -10,7 +10,7 @@ test('compiled app boots under Go CSP and preserves API/health routing', async (
 });
 
 test('invalid bearer is recoverable; sign out clears financial UI and token persistence', async ({ page }) => {
-  await page.goto('/'); const token = page.getByLabel('Access token', { exact: false });
+  await page.goto('/sign-in'); const token = page.getByLabel('Access token', { exact: false });
   await token.fill('invalid-synthetic-bearer-only'); await token.press('Enter'); await expect(page.getByRole('alert')).toContainText('valid bearer access token');
   await token.fill(bearer); await token.press('Enter'); await expect(page.getByRole('region', { name: 'Monthly summary' })).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }))).not.toContain(bearer);
@@ -42,4 +42,13 @@ test('320 CSS pixel reflow and keyboard controls preserve labelled card entry an
   await expect(form.getByLabel('Bill amount', { exact: true })).toBeFocused(); await page.keyboard.type('12.34');
   await form.getByRole('button', { name: 'Save item' }).click();
   await expect(page.getByLabel('Bill amount for Phone card', { exact: true })).toBeFocused(); await noHorizontalOverflow(page);
+});
+
+test('the landing page introduces Folio and leads to sign-in', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/'); await expect(page.getByRole('heading', { level: 1 })).toContainText('sheet for each month.'); await noHorizontalOverflow(page);
+  await page.getByLabel('Rent amount').first().fill('1,000'); await expect(page.locator('.landing-figure')).toHaveText('2,027.55');
+  await page.getByRole('link', { name: 'Sign in', exact: true }).first().click(); await expect(page).toHaveURL('/sign-in');
+  const token = page.getByLabel('Access token', { exact: false }); await token.fill(bearer); await token.press('Enter');
+  await expect(page.getByRole('region', { name: 'Monthly summary' })).toBeVisible(); await expect(page).toHaveURL('/'); expect(errors).toEqual([]);
 });

@@ -17,6 +17,11 @@ Start the Go API using [its instructions](../../services/api/README.md). Vite
 proxies /api/v1 to http://localhost:8080. FOLIO_API_PROXY_TARGET overrides that
 server-side development target. The production build is served by Go.
 
+Signed out, / is the landing page (src/landing), which explains Folio on a made-up
+year. Its Sign in links open /sign-in. Once signed in the address returns to / and
+shows the sheet; a saved session skips the landing page, and an installed Folio
+starts at /sign-in.
+
 Sign in with the configured owner bearer token. Tokens stay in tab memory and
 are sent only to the same-origin API, with cookies omitted and redirects rejected.
 No credential belongs in a VITE variable, URL or source file. A browser tab keeps

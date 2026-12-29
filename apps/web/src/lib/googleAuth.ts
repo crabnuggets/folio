@@ -2,9 +2,10 @@ import { AuthClient, type GoTrueClient } from '@supabase/auth-js';
 
 export type BrowserAuth = { development_key: boolean; supabase_url?: string; publishable_key?: string; mcp_client_id?: string };
 export const authStorageKey = 'folio-auth';
+export const installed = () => Boolean(window.matchMedia?.('(display-mode: standalone)').matches);
 /** An installed Folio keeps its session on the device, as an app does (ADR 0014).
  * A browser tab forgets it when the tab closes. */
-export const authStorage = (): Storage => window.matchMedia?.('(display-mode: standalone)').matches ? localStorage : sessionStorage;
+export const authStorage = (): Storage => installed() ? localStorage : sessionStorage;
 let initialization: Promise<{ config: BrowserAuth; client: GoTrueClient | null }> | undefined;
 
 export function loadBrowserAuth() {
