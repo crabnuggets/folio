@@ -1,6 +1,6 @@
 # ADR 0012: Import documents in Folio with the owner's own Claude API key
 
-Status: Accepted by the user, 2026-12-08. Supersedes the "Uploads happen in Claude, not in Folio" consequence of [ADR 0008](0008-claude-only-assistant-and-amendments.md).
+Status: Accepted by the user, 2026-12-08. Supersedes the "Uploads happen in Claude, not in Folio" consequence of [ADR 0008](0008-claude-only-assistant-and-amendments.md). [ADR 0016](0016-reply-to-claude-about-proposals.md) lets the owner reply to an import and import a rejected document again.
 
 ## Context
 

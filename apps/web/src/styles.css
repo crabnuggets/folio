@@ -377,8 +377,19 @@ dialog::backdrop { background: var(--scrim); }
 .import-reading li > span { min-width: 0; }
 .import-reading small { white-space: nowrap; animation: import-pulse 1.6s ease-in-out infinite; }
 @keyframes import-pulse { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .import-reading small { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .import-reading small, .chat .is-working > p { animation: none; } }
 .import-proposals li { grid-template-columns: minmax(0, 1fr) auto; }
+.chat { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.chat:not(:empty) { margin-top: 16px; }
+.chat > li { padding: 12px 16px; border-radius: var(--radius-lg); background: var(--ground); font-size: .9375rem; }
+.chat > .chat-owner { align-self: flex-end; max-width: 85%; background: none; border: 1.5px solid var(--rule); }
+.chat > li > small { color: var(--ink-muted); font-size: .8125rem; font-weight: 600; }
+.chat > li > p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat .is-withdrawn { text-decoration: line-through; }
+.chat .is-working > p { animation: import-pulse 1.6s ease-in-out infinite; }
+.chat-form { margin-top: 16px; }
+.draft-ask { align-self: flex-start; }
+.draft-review > .draft-ask { margin: 8px 0; }
 .import-key { padding: 6px 16px; border-radius: var(--radius-lg); background: var(--ground); }
 .import-key > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; }
 .import-key > div + div { border-top: 1.5px solid var(--rule); }

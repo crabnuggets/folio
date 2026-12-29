@@ -24,10 +24,12 @@ function settle(draft: Draft, categories: Category[]): Draft {
   const item = current(category_id);
   return { ...rest, ...(item ? { category_id: item } : {}), explanations: draft.explanations.map(({ category_id: own, ...part }) => { const id = current(own); return id ? { ...part, category_id: id } : part; }) };
 }
-export function MonthlyDraftReview({ api, sheet, signedIn, disabled, onDirty, onAccept, feedback }: {
+export function MonthlyDraftReview({ api, sheet, signedIn, disabled, onDirty, onAccept, onAsk, feedback }: {
   api: ApiClient; sheet: S['MonthlySheet']; signedIn: boolean; disabled: boolean;
   onDirty(value: boolean): void;
   onAccept(draft: Draft, done: () => void): Promise<boolean>;
+  /** Opens the conversation with Claude, about one proposal or all of them. Undefined when it is not available. */
+  onAsk?(draft?: Draft): void;
   feedback(id: string): ReactNode;
 }) {
   const [selected, setSelected] = useState<Draft>();
@@ -141,6 +143,7 @@ export function MonthlyDraftReview({ api, sheet, signedIn, disabled, onDirty, on
       <button type="button" className="primary" disabled={disabled || Boolean(selected)} onClick={() => { setSelected(draft); setEdited(false); setEditing(false); setError(undefined); }}>Review<span className="sr-only"> {draft.name}</span></button>
       {feedback(draft.id)}
     </li>)}</ul>}
+    {onAsk && count > 0 && <button type="button" className="sheet-button draft-ask" disabled={disabled || Boolean(selected)} onClick={() => onAsk()}>Tell Claude what to change</button>}
     <Presence open={Boolean(selected)}>{view && <Dialog wide={Boolean(view.amendment || view.recurrence_change || view.explanations.some(part => part.category_id))} title={`${view.recurrence_change ? 'Recurring item change' : view.amendment ? 'Amendment' : 'Proposal'} for ${view.name}`} subtitle={view.recurrence_change ? undefined : `${sectionName(view.section_id) ?? 'Unknown section'}, ${formatMonth(sheet.month)}`} locked={locked} onClose={() => { if (edited) setConfirmClose(true); else setSelected(undefined); }}>
       <div className={`draft-body tone-${sectionTone(sheet, view.section_id)}`}>
         {view.recurrence_change ? <div className="draft-compare">
@@ -161,6 +164,7 @@ export function MonthlyDraftReview({ api, sheet, signedIn, disabled, onDirty, on
         {!view.recurrence_change && categoryNote(view) && <p className="draft-consequence">{categoryNote(view)}</p>}
         {view.recurrence_change && view.note && <p className="draft-note">Note: {view.note}</p>}
         {view.evidence && <figure className="draft-evidence"><blockquote>{view.evidence}</blockquote>{view.source_id && <figcaption>Source: {view.source_id}, {view.external_id}</figcaption>}</figure>}
+        {!view.recurrence_change && onAsk && <button type="button" className="tint-button draft-ask" disabled={locked || edited} onClick={() => { const draft = view; setSelected(undefined); onAsk(draft); }}>Tell Claude what to change</button>}
         {!view.recurrence_change && <div className="draft-edit">
           <button type="button" className="disclosure" aria-expanded={editing || edited} onClick={() => setEditing(!editing)} disabled={edited}><ChevronRight size={16} />Edit before accepting</button>
           <div hidden={!(editing || edited)} onChangeCapture={() => setEdited(true)}><Form key={`${view.id}-${view.version}-${discards}`} formId={formId} submit="Save proposal edits" disabled={locked} defaults={{ name: view.name, section_id: view.section_id, amount: moneyInput(view.amount_minor, sheet.currency_exponent), note: view.note, keep_breakdown: true }} fields={[

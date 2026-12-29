@@ -23,6 +23,8 @@ var requiredFields = map[string][]string{
 	"ClaudeKeyInput":       {"api_key"},
 	"importInput":          {"files"},
 	"importFile":           {"name", "media_type", "data"},
+	"replyInput":           {"message"},
+	"replyTurn":            {"from", "text"},
 }
 
 // validateRequired recursively checks registered required fields and rejects null

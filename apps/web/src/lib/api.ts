@@ -81,6 +81,12 @@ export class ApiClient {
     return this.request(`/monthly-sheets/${month}/import`, { method: 'POST', body: JSON.stringify(input) }, 9 * 60 * 1000, cancel);
   }
 
+  /** Claude changes the pending proposals in one long request. It is not replayed either: sending
+   * the same message again asks Claude again, about the proposals as they are then. */
+  replyToProposals(month: string, input: S['ReplyInput'], cancel: AbortSignal): Promise<S['ReplyResult']> {
+    return this.request(`/monthly-sheets/${month}/proposals/reply`, { method: 'POST', body: JSON.stringify(input) }, 9 * 60 * 1000, cancel);
+  }
+
   async list<K extends keyof S>(path: string): Promise<S[K][]> {
     const result: S[K][] = [];
     const seen = new Set<string>();

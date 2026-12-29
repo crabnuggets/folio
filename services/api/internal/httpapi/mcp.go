@@ -73,9 +73,9 @@ type draftRequest struct {
 
 // stageDraft persists a proposal. The owner lock and source identity provide durable
 // deduplication even when clients retry under a new JSON-RPC request ID or
-// reconnect after a restart. A nil request skips the durable replay record:
-// a recurring item change deduplicates against pending proposals only, so the
-// same request after a rejection creates a new proposal.
+// reconnect after a restart. A nil request skips the durable replay record: a
+// recurring item change and an import both propose again after a rejection, so
+// the same request can create a new proposal.
 func stageDraft(ctx context.Context, db store.Store, owner string, request any, create func(*domain.State) (domain.MonthlyDraft, bool, error)) (stagedDraft, error) {
 	key := domain.NewID()
 	digest := key

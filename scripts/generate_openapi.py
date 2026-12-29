@@ -126,6 +126,10 @@ add("ImportInput", {"note": {"type": "string", "maxLength": 2000, "description":
 add("ImportedProposal", {"outcome": {"type": "string", "enum": ["created", "already_proposed"]}, "draft": ref("MonthlyDraft")})
 add("ImportProblem", {"name": S, "message": S}, description="A proposal Claude returned that Folio could not stage.")
 add("ImportResult", {"summary": {**S, "description": "Claude's own account of what it proposed and skipped."}, "proposals": array(ref("ImportedProposal")), "problems": array(ref("ImportProblem"))}, description="Pending proposals staged from the owner's files. Nothing on the sheet changes until the owner accepts one.")
+add("ReplyTurn", {"from": {"type": "string", "enum": ["owner", "claude"]}, "text": S})
+add("ReplyInput", {"message": {"type": "string", "minLength": 1, "maxLength": 2000, "description": "What the owner wants changed, or a question about the proposals."}, "draft_id": {"anyOf": [copy.deepcopy(ID), {"type": "string", "const": ""}], "description": "The pending proposal the owner is looking at, or empty."}, "conversation": {**array(ref("ReplyTurn")), "maxItems": 20, "description": "Earlier messages, oldest first. Folio does not store them."}, "files": {**array(ref("ImportFile")), "maxItems": 5, "description": "The imported files, when the client still has them. Folio does not store them."}}, ["message"])
+add("ProposalChange", {"outcome": {"type": "string", "enum": ["revised", "created", "withdrawn"]}, "before": {**nullable(ref("MonthlyDraft")), "description": "The proposal before the change, or null for a new one."}, "draft": ref("MonthlyDraft")})
+add("ReplyResult", {"reply": {**S, "description": "Claude's answer to the owner."}, "changes": array(ref("ProposalChange"))}, description="What Claude changed in the pending proposals. Nothing on the sheet changes until the owner accepts one.")
 add("State", {"settings":ref("Settings"),"monthly_sheet":ref("MonthlySheetState"),"monthly_drafts":{"type":"object","additionalProperties":ref("MonthlyDraft")},"audit_events":array(ref("Audit"))})
 add("Export", {"schema_version":{"type":"integer","const":2},"exported_at":INSTANT,"state":ref("State")}, description="Monthly sheets, proposal history, and audit. Private provider state and retired aggregate fields are excluded.")
 
@@ -202,8 +206,10 @@ operation("/import", "get", "getImportStatus", "ImportStatus")
 operation("/import/key", "put", "saveClaudeKey", "ImportStatus", "ClaudeKeyInput")
 operation("/import/key/remove", "post", "removeClaudeKey", "ImportStatus", "EmptyInput")
 operation("/monthly-sheets/{month}/import", "post", "importDocuments", "ImportResult", "ImportInput", summary="Read the owner's files with their Claude API key and stage pending proposals. The body may be up to 24 MiB. Not replayed: the same documents again report already_proposed.")
-PATHS["/monthly-sheets/{month}/import"]["post"]["responses"]["413"]["description"] = "Request body exceeds 24 MiB, or the files are too large for Claude"
-PATHS["/monthly-sheets/{month}/import"]["post"]["parameters"] = [p for p in PATHS["/monthly-sheets/{month}/import"]["post"]["parameters"] if "$ref" not in p]
+operation("/monthly-sheets/{month}/proposals/reply", "post", "replyToProposals", "ReplyResult", "ReplyInput", summary="Tell Claude, with the owner's API key, what to change about the month's pending proposals. Claude revises, adds or withdraws pending proposals; all of its changes are saved, or none. The body may be up to 24 MiB. Not replayed.")
+for path in ["/monthly-sheets/{month}/import", "/monthly-sheets/{month}/proposals/reply"]:
+    PATHS[path]["post"]["responses"]["413"]["description"] = "Request body exceeds 24 MiB, or the files are too large for Claude"
+    PATHS[path]["post"]["parameters"] = [p for p in PATHS[path]["post"]["parameters"] if "$ref" not in p]
 operation("/monthly-item-suggestions", "get", "suggestMonthlyItems", "MonthlyItemSuggestions")
 operation("/monthly-summary", "get", "getMonthlySummary", "MonthlySummary", summary="Read a range of at most 24 months for the year view: monthly totals, each item's amounts by section, section subtotals and totals by category.")
 PATHS["/monthly-summary"]["get"]["parameters"] = [{"name": name, "in": "query", "required": True, "schema": MONTH} for name in ["from", "to"]]
