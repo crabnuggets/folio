@@ -39,6 +39,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
   // Rows that appear after a month has loaded slide in; the first render of a month does not.
   const seenRows = useRef({ month: '', ids: new Set<string>() });
   const [sheet, setSheet] = useState<Sheet>();
+  const [focusOn, setFocusOn] = useState<{ id: string }>();
   const sheetRef = useRef<Sheet>(undefined);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<unknown>();
@@ -136,6 +137,8 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
   }, [month]);
   useEffect(() => { if (signedIn && loadedMonth.current !== month) void load(true); }, [month, signedIn]);
   useEffect(() => { onDirty(blocked); }, [blocked]);
+  // Focus moves after React has drawn the target. Only the last request in an update counts, so a new amount wins over the button its form returns to.
+  useEffect(() => { if (focusOn) document.getElementById(focusOn.id)?.focus(); }, [focusOn]);
   useEffect(() => {
     if (!summaryElement || typeof IntersectionObserver === 'undefined') { setSummaryVisible(true); return; }
     // Hand over to the compact remainder as soon as the large number starts to pass under the top bar.
@@ -192,7 +195,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
     </>;
   };
   const locked = (key: string) => Boolean(jobs[key] && jobs[key].status !== 'saved');
-  const focusItem = (id: string) => { requestAnimationFrame(() => document.getElementById(`amount-${id}`)?.focus()); };
+  const focusItem = (id: string) => setFocusOn({ id: `amount-${id}` });
   const ready = online && !loading && !loadError && sheet?.currency === 'SGD';
   // The outgoing sheet takes no more writes while it slides away.
   const available = ready && !leaving;
@@ -306,7 +309,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
                 <div className="section-body">
                   {items.map(item => <ItemRow key={`${month}-${item.id}`} fresh={freshRow(item.id)} item={item} section={section} sheet={sheet} api={api} available={Boolean(available)} locked={locked(item.id) || locked(`${item.id}-restore`)} failed={jobs[item.id]?.status === 'failed'} status={rowStatus(item.id, `${item.id}-restore`)} feedback={detail => <>{feedback(item.id, detail, true)}{feedback(`${item.id}-restore`, undefined, true)}</>} perform={perform} markDirty={markDirty} notify={setToast} />)}
                   {!items.length && <p className="empty">Nothing here this month.</p>}
-                  <Reveal open={addSection === section.id}><AddItem section={section} sheet={sheet} api={api} signedIn={signedIn} perform={perform} locked={locked('add')} feedback={feedback('add')} focusItem={focusItem} onDirty={value => markDirty('add', value)} close={() => { setAddSection(null); markDirty('add', false); requestAnimationFrame(() => document.getElementById(`add-${section.id}`)?.focus()); }} /></Reveal>
+                  <Reveal open={addSection === section.id}><AddItem section={section} sheet={sheet} api={api} signedIn={signedIn} perform={perform} locked={locked('add')} feedback={feedback('add')} focusItem={focusItem} onDirty={value => markDirty('add', value)} close={() => { setAddSection(null); markDirty('add', false); setFocusOn({ id: `add-${section.id}` }); }} /></Reveal>
                   <div className="section-foot">
                     <div className="section-actions">{addSection !== section.id && <button type="button" id={`add-${section.id}`} className="tint-button" disabled={!available || failed || addSection !== null && dirty.has('add')} onClick={() => setAddSection(section.id)}><Plus />Add item<span className="sr-only"> to {section.name}</span></button>}
                       {usual && <button type="button" className="tint-button" disabled={blocked || !available} onClick={() => void perform(`usual-${section.id}`, latest => api.command<'MonthlySheet'>(`/monthly-sheets/${month}/usual-amounts`, { section_id: section.id }, { version: latest.version }))}>Use usual amounts</button>}</div>
