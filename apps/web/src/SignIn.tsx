@@ -4,7 +4,7 @@ import { Form, text } from './components/Form';
 import { Alert } from './components/icons';
 import { SignInFrame } from './components/SignInFrame';
 import { ThemeToggle } from './components/ThemeToggle';
-import type { BrowserAuth } from './lib/googleAuth';
+import { installed, type BrowserAuth } from './lib/googleAuth';
 import { prefersMotion } from './lib/motion';
 
 /** Opens the back sheet as the mouse moves away from the front one, and closes it as the mouse comes near. */
@@ -38,7 +38,7 @@ export function SignIn({ config, google, busy, message, onGoogle, onToken }: {
     : !google && !development ? 'Sign-in is not set up on this server. The person who runs this Folio needs to add a sign-in method.' : '';
   return <SignInFrame leaves={leaves} head={<header className="login-head">
     <a className="login-brand" href="/" aria-label="Folio home"><Mark size={36} />Folio</a>
-    <div><a href="/">About Folio</a><ThemeToggle /></div>
+    <div>{!installed() && <a href="/">About Folio</a>}<ThemeToggle /></div>
   </header>}>
     <h1 className="login-title">Sign in to Folio.</h1>
     {google ? <button type="button" className="primary google-sign-in" disabled={busy} onClick={onGoogle}><GoogleMark />{busy ? 'Signing in…' : 'Sign in with Google'}</button>

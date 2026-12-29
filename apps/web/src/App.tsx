@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { Session, GoTrueClient } from '@supabase/auth-js';
 import { ApiClient, errorMessage, isUncertain } from './lib/api';
 import { tokenExpiry } from './lib/session';
-import { authStorage, authStorageKey, loadBrowserAuth, signInWithGoogle, type BrowserAuth } from './lib/googleAuth';
+import { authStorage, authStorageKey, installed, loadBrowserAuth, signInWithGoogle, type BrowserAuth } from './lib/googleAuth';
 import { Brand } from './components/Brand';
 import { SignInFrame } from './components/SignInFrame';
 import { SignIn } from './SignIn';
@@ -21,7 +21,8 @@ export function App() {
   const [view] = useState(() => {
     const path = window.location.pathname;
     if (path === '/auth/callback') return 'callback';
-    return path === '/' && !hasSavedSession() ? 'landing' : 'app';
+    // Apps installed before /sign-in existed still open at the root.
+    return path === '/' && !installed() && !hasSavedSession() ? 'landing' : 'app';
   });
   return view === 'callback' ? <GoogleCallback /> : view === 'landing' ? <Landing /> : <SignedInApp />;
 }
@@ -62,7 +63,7 @@ function SignedInApp() {
   useEffect(() => {
     let disposed = false;
     let unsubscribe: (() => void) | undefined;
-    const accept = async (session: Session | null) => {
+    const accept = async (client: GoTrueClient, session: Session | null) => {
       if (disposed || !acceptSessions.current) return;
       if (!session) {
         expire(authorizedSubject.current !== null);
@@ -81,7 +82,7 @@ function SignedInApp() {
         for (;;) {
           try { await api.get<'Settings'>('/settings'); break; } catch (error) {
             if (disposed || attempt !== validation.current) return;
-            if (!isUncertain(error)) { api.setToken(null); setSignedIn(false); setMessage(errorMessage(error)); return; }
+            if (!isUncertain(error)) { api.setToken(null); setSignedIn(false); setMessage(errorMessage(error)); void client.signOut({ scope: 'local' }); return; }
             setMessage(waiting());
             await new Promise(resolve => setTimeout(resolve, retryMs));
             if (disposed || attempt !== validation.current) return;
@@ -100,7 +101,7 @@ function SignedInApp() {
       if (!client) return;
       const { data } = client.onAuthStateChange((_event, session) => {
         // Defer API work until the auth client's event callback releases its lock.
-        setTimeout(() => void accept(session), 0);
+        setTimeout(() => void accept(client, session), 0);
       });
       unsubscribe = () => data.subscription.unsubscribe();
       void client.getSession().then(({ error }) => {

@@ -126,6 +126,12 @@ it('opens a year list from the year and keeps the month when a year is picked', 
   expect(selectedMonth()?.getAttribute('aria-label')).toMatch(new RegExp(`${Number(year) - 2}$`));
 });
 
+it('opens an app installed before the landing page on sign-in', async () => {
+  window.history.replaceState(null, '', '/'); vi.stubGlobal('fetch', transport());
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(display-mode: standalone)', addEventListener() {}, removeEventListener() {} }));
+  render(<QueryClientProvider client={new QueryClient()}><App /></QueryClientProvider>);
+  await screen.findByRole('heading', { name: 'Sign in to Folio.' }); expect(screen.queryByRole('link', { name: 'About Folio' })).toBeNull();
+});
 it('introduces Folio at the root and keeps the address in step with signing in and out', async () => {
   window.history.replaceState(null, '', '/'); const fetch = transport(); vi.stubGlobal('fetch', fetch);
   render(<QueryClientProvider client={new QueryClient()}><App /></QueryClientProvider>);

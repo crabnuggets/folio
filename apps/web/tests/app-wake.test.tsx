@@ -7,7 +7,7 @@ import type { S } from '../src/lib/api';
 const session = { access_token: 'synthetic-saved-session-token', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: '11111111-1111-4111-8111-111111111111' } };
 // An installed Folio starts with the session it saved on the device.
 vi.mock('../src/lib/googleAuth', () => ({
-  authStorageKey: 'folio-auth', authStorage: () => sessionStorage, signInWithGoogle: async () => {},
+  authStorageKey: 'folio-auth', authStorage: () => sessionStorage, installed: () => false, signInWithGoogle: async () => {},
   loadBrowserAuth: async () => ({ config: { development_key: false }, client: {
     onAuthStateChange: (listener: (event: string, saved: typeof session) => void) => { setTimeout(() => listener('INITIAL_SESSION', session), 0); return { data: { subscription: { unsubscribe() {} } } }; },
     getSession: async () => ({ data: { session }, error: null }), startAutoRefresh() {}, stopAutoRefresh() {},
