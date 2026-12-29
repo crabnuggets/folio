@@ -138,7 +138,7 @@ func TestMCPAuthenticatedStreamableToolsAndUIAcceptance(t *testing.T) {
 	}
 	defer session.Close()
 	tools, err := session.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 6 {
+	if err != nil || len(tools.Tools) != 7 {
 		t.Fatalf("tools: %+v %v", tools, err)
 	}
 	required := map[string]string{}
@@ -364,6 +364,14 @@ func TestMCPAuthenticatedStreamableToolsAndUIAcceptance(t *testing.T) {
 	if february := findItem(call("read_monthly_sheet", map[string]any{"month": "2027-02"}), "MCP streaming"); february["usual_amount_minor"] != "1798" || february["recurrence_since"] != "2027-01" {
 		t.Fatalf("change missing from later months: %v", february)
 	}
+	checkDraftChanges(t, call, func(args map[string]any) string {
+		t.Helper()
+		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "change_pending_monthly_drafts", Arguments: args})
+		if err != nil || !result.IsError {
+			t.Fatalf("change was not refused: %+v %v", result, err)
+		}
+		return result.Content[0].(*mcp.TextContent).Text
+	}, streaming["id"].(string), itemID)
 	for _, path := range []string{"/accounts", "/entries", "/statements", "/drafts", "/months/2026-11/summary", "/legacy-month-summaries", "/imports"} {
 		if resp := request("GET", "/api/v1"+path, uiToken, "", ""); resp.StatusCode != 404 {
 			t.Fatalf("retired route %s still active", path)

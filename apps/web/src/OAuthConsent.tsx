@@ -46,7 +46,7 @@ export function OAuthConsent({ client, clientID, onLogout }: { client: GoTrueCli
     } catch (failure) { setError(failure); setBusy(false); }
   };
   return <SignInFrame><Brand /><h1>Connect an AI assistant to Folio</h1>
-    {details && <><p className="login-strong">{details.client.name || 'An AI assistant'} is requesting access as {details.user.email}.</p><p>Allow it to read your monthly sheets and create pending item proposals. You review, edit, accept, or reject proposals in Folio. Only acceptance changes totals.</p><p className="hint">Requested permission: {details.scope}. Access is restricted to the registered Folio MCP client and resource.</p>
+    {details && <><p className="login-strong">{details.client.name || 'An AI assistant'} is requesting access as {details.user.email}.</p><p>Allow it to read your monthly sheets, and to create, change and withdraw pending proposals. You review, edit, accept, or reject proposals in Folio. Only acceptance changes totals.</p><p className="hint">Requested permission: {details.scope}. Access is restricted to the registered Folio MCP client and resource.</p>
       <div className="login-actions"><button type="button" className="primary" disabled={busy} onClick={() => void decide(true)}>Allow monthly sheets and proposals</button><button type="button" className="quiet" disabled={busy} onClick={() => void decide(false)}>Deny access</button></div></>}
     {!details && !error && <p className="login-status" role="status">Loading authorization request…</p>}
     {error != null && <p className="notice is-error" role="alert">{errorMessage(error)}</p>}

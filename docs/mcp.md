@@ -1,6 +1,6 @@
 # Folio MCP
 
-Folio exposes six tools over the official Go MCP SDK's stateless Streamable HTTP
+Folio exposes seven tools over the official Go MCP SDK's stateless Streamable HTTP
 transport at `https://folio-j4md.onrender.com/mcp`:
 
 - `read_monthly_sheet` reads a month's items (with IDs, amounts, explanations,
@@ -26,6 +26,9 @@ transport at `https://folio-j4md.onrender.com/mcp`:
   item's complete recurrence settings (repeats, usual amount, section) from a
   month onward. It starts or stops repeating, sets or clears the usual amount, or
   moves the item to another section. It never changes amounts or names.
+- `change_pending_monthly_drafts` corrects, splits, merges or withdraws pending
+  amount proposals of one month when the owner asks for it. See
+  [Changing pending proposals](#changing-pending-proposals).
 
 The intended client is Claude (claude.ai, desktop or mobile) with Folio added as a
 custom connector. You upload a statement, screenshot, or describe amounts in chat;
@@ -33,7 +36,7 @@ Claude reads the file and calls the tools. Folio receives only the structured
 proposal, never the uploaded file.
 
 Every MCP request, including initialization and tool discovery, requires an owner
-access token. MCP cannot accept, reject, edit, or post amounts. The signed-in Folio
+access token. MCP cannot accept a proposal or change the monthly sheet. The signed-in Folio
 UI shows Pending proposals with review, edit, accept, reject, and refresh actions.
 Accepting a proposal fills a matching blank item or adds a monthly item, and copies
 its breakdown to the item's explanations. It refuses to overwrite an entered amount;
@@ -48,6 +51,27 @@ An amendment records the item's entered amount, explanations and category when i
 is proposed. Accepting it replaces them and keeps the item's name, section, note
 and recurrence. Acceptance is refused with `ITEM_CHANGED` if any has changed since.
 An amendment may change only categories.
+
+## Changing pending proposals
+
+`change_pending_monthly_drafts` takes a month, the sheet version and any of:
+
+- `revise`: a proposal's `draft_id` and `version`, and the fields to change. A field
+  that is left out keeps its value. `explanations` replaces the whole breakdown, and
+  an empty list removes it. A part sent without a category keeps the one it had,
+  matched by name and amount, then by name. An amendment keeps its item.
+- `withdraw`: a `draft_id` and `version`. The proposal is stored as rejected.
+- `split`: a new proposal for a part of a proposal that the same call revises or
+  withdraws. It gets that proposal's source identity with a number, such as
+  `1234:2026-11-21 #2`.
+
+To merge proposals, revise one and withdraw the others. All changes in a call are
+saved, or none. Nothing is saved when the sheet or one of the proposals changed
+since Claude read it. The same call again returns the first result with the
+proposals as they are now, so a retry does not split twice. The tool works on any
+pending amount proposal, including one from an import in Folio. It cannot change or
+withdraw a recurring item change, or change whether an item repeats. See
+[ADR 0017](adr/0017-change-pending-proposals-over-mcp.md).
 
 ## Reading across months
 
@@ -221,6 +245,8 @@ verified after setup.
    printed in the document, such as the card's last 4 digits and the statement
    date. Never use the file name.
    If Folio says a proposal already exists, tell me instead of creating another.
+   When I ask you to correct, split, merge or drop a pending proposal, change that
+   proposal instead of creating another.
    Only create drafts. Never say anything has been saved or paid.
    ```
 
