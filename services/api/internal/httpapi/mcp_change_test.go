@@ -25,7 +25,8 @@ func checkDraftChanges(t *testing.T, call func(string, map[string]any) map[strin
 	list := func(items ...map[string]any) []map[string]any { return items }
 	document := map[string]any{"month": month, "section_id": cardSection, "name": "Change card", "amount_minor": "5000", "note": "May", "evidence": "Page 1", "source_id": "test:change", "external_id": "may", "sheet_version": version, "explanations": list(
 		map[string]any{"name": "Grocer", "amount_minor": "3000", "category": "Groceries"},
-		map[string]any{"name": "Kite shop", "amount_minor": "2000", "category": "Kites"},
+		map[string]any{"name": "Kite shop", "amount_minor": "1500", "category": "Kites"},
+		map[string]any{"name": "Kite shop", "amount_minor": "500", "category": "Groceries"},
 	)}
 	card := call("create_monthly_item_draft", document)["draft"].(map[string]any)
 	id := card["id"].(string)
@@ -40,7 +41,7 @@ func checkDraftChanges(t *testing.T, call func(string, map[string]any) map[strin
 
 	// All of a call is saved, or none.
 	shrink := map[string]any{"draft_id": id, "version": 2, "amount_minor": "3000", "explanations": list(map[string]any{"name": "Grocer", "amount_minor": "3000"})}
-	kite := map[string]any{"from_draft_id": id, "section_id": cardSection, "name": "Kites", "amount_minor": "2000", "note": "Split out", "explanations": list(map[string]any{"name": "Kite shop", "amount_minor": "2000"})}
+	kite := map[string]any{"from_draft_id": id, "section_id": cardSection, "name": "Kites", "amount_minor": "2000", "note": "Split out", "explanations": list(map[string]any{"name": "Kite shop", "amount_minor": "1500"}, map[string]any{"name": "kite  shop", "amount_minor": "500"})}
 	tooSmall := map[string]any{}
 	for key, value := range kite {
 		tooSmall[key] = value
@@ -81,8 +82,9 @@ func checkDraftChanges(t *testing.T, call func(string, map[string]any) map[strin
 	if rest["amount_minor"] != "3000" || len(rest["explanations"].([]any)) != 1 || rest["new_categories"] != nil || changes[1].(map[string]any)["outcome"] != "created" || part["external_id"] != "may #2" || part["evidence"] != "Page 1" || part["state"] != "pending" {
 		t.Fatalf("split: %v", first)
 	}
-	// The part keeps the category it was suggested with, now as its own suggestion.
-	if suggested := part["new_categories"].([]any)[0].(map[string]any); suggested["name"] != "Kites" || suggested["id"] == kites || part["explanations"].([]any)[0].(map[string]any)["category_id"] != suggested["id"] {
+	// Each charge keeps its own category, also when another has the same name.
+	charges := part["explanations"].([]any)
+	if suggested := part["new_categories"].([]any)[0].(map[string]any); suggested["name"] != "Kites" || suggested["id"] == kites || charges[0].(map[string]any)["category_id"] != suggested["id"] || charges[1].(map[string]any)["category_id"] != rest["explanations"].([]any)[0].(map[string]any)["category_id"] {
 		t.Fatalf("split category: %v", part)
 	}
 

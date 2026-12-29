@@ -58,8 +58,8 @@ An amendment may change only categories.
 
 - `revise`: a proposal's `draft_id` and `version`, and the fields to change. A field
   that is left out keeps its value. `explanations` replaces the whole breakdown, and
-  an empty list removes it. A part sent without a category keeps the one a part of
-  the same name had. An amendment keeps its item.
+  an empty list removes it. A part sent without a category keeps the one it had,
+  matched by name and amount, then by name. An amendment keeps its item.
 - `withdraw`: a `draft_id` and `version`. The proposal is stored as rejected.
 - `split`: a new proposal for a part of a proposal that the same call revises or
   withdraws. It gets that proposal's source identity with a number, such as
