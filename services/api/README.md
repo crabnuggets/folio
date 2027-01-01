@@ -101,9 +101,9 @@ docker run --rm --name folio -p 8080:8080 \
 ```
 
 Replace the database password and project reference before starting the
-production image. Production browser Supabase session/PKCE login and refresh are
-P3; the API currently verifies JWT bearer tokens, while `AUTH_MODE=dev` remains
-local-development-only.
+production image. The browser signs in with Google through Supabase, and the API
+verifies the JWT bearer token it gets; [`.env.example`](.env.example) lists the
+Supabase settings. `AUTH_MODE=dev` is for local development only.
 
 ```sh
 curl -H "Authorization: Bearer $DEV_AUTH_TOKEN" http://localhost:8080/api/v1/settings
@@ -156,8 +156,10 @@ python scripts/validate_contract.py
 `sslmode=verify-full`. Configure `AUTH_MODE=jwt`, `OWNER_ID`, `JWT_ISSUER` as the
 Supabase Auth issuer, and `JWT_AUDIENCE=authenticated`. The server verifies
 RS256/ES256 signatures with issuer-pinned HTTPS JWKS, audience, issuer, expiration,
-and the configured owner. Supabase projects using legacy HS256 keys must move to
-asymmetric signing keys before using this verifier. Disable public signup.
+the configured owner, and that the session signed in with Google
+([ADR 0018](../../docs/adr/0018-google-is-the-only-way-in.md)). Supabase projects
+using legacy HS256 keys must move to asymmetric signing keys before using this
+verifier. Turn off sign-ups and every provider except Google.
 
 The startup DB role needs DDL privileges for migrations. The private `folio`
 schema revokes PUBLIC and Supabase Data API role access and enables forced RLS;
@@ -167,8 +169,7 @@ process health and `/readyz` checks DB connectivity. SIGTERM drains requests.
 
 This slice implements bearer authentication, manual structured draft review,
 rule-based insights and JSON export. The React client covers the P2 manual monthly
-review and displays server-derived financial summaries. Production browser
-session/PKCE UX and token refresh remain P3. Android, restore/CSV, bank parsers,
+review and displays server-derived financial summaries. Android, restore/CSV, bank parsers,
 Gmail, and natural-language capture remain subsequent planned work. Their
 integration routes return a structured 501 until implemented. No hosting or paid
 provider has been provisioned.

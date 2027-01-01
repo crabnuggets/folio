@@ -253,7 +253,8 @@ verified after setup.
 9. **Test.** Upload a statement or describe one amount, let Claude propose it, and
    confirm the Folio totals don't change until you accept it under Pending
    proposals. Use Undo to remove a test item. To revoke access, disconnect the
-   connector in Claude and revoke the grant in Supabase.
+   connector in Claude and revoke the grant in Supabase. "Sign out other devices"
+   in Folio's menu also ends Claude's access; connect it again with step 7.
 
 The API checks signed JWTs locally. Revoking the grant in Supabase stops refresh,
 but an access token already issued stays valid until it expires, so keep

@@ -92,3 +92,13 @@ it('keeps the session on the device only when Folio is installed', async () => {
   expect(device.values.has('folio-auth')).toBe(true); expect(unused.values.size).toBe(0);
   await installed.client.signOut({ scope: 'local' }); expect(device.values.has('folio-auth')).toBe(false);
 });
+
+it('ends other sessions only, and does not report success when Supabase refuses', async () => {
+  const storage = tabStorage(); const { client } = await openTab(storage); await signInWith(client);
+  const { signOutOthers } = await import('../src/lib/googleAuth');
+  const requests: string[] = []; let status = 204;
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async input => { requests.push(String(input)); return status === 204 ? new Response(null, { status }) : Response.json({ error_code: 'session_not_found', msg: 'Synthetic refusal' }, { status }); }));
+  await signOutOthers(client);
+  expect(requests).toEqual(['https://auth.example.test/auth/v1/logout?scope=others']); expect(storage.getItem('folio-auth')).not.toBeNull();
+  status = 403; await expect(signOutOthers(client)).rejects.toThrow('could not be signed out');
+});

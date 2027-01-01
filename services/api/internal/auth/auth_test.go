@@ -75,8 +75,16 @@ func TestJWTClaimsSignaturesAndOwnerIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Supabase keeps the sign-in method in amr when it refreshes the session.
+	amr := func(methods ...string) []map[string]any {
+		entries := []map[string]any{}
+		for _, method := range methods {
+			entries = append(entries, map[string]any{"method": method, "timestamp": time.Now().Add(-time.Hour).Unix()})
+		}
+		return entries
+	}
 	claims := func() jwt.MapClaims {
-		return jwt.MapClaims{"sub": owner, "iss": server.URL, "aud": "authenticated", "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Add(-time.Minute).Unix()}
+		return jwt.MapClaims{"sub": owner, "iss": server.URL, "aud": "authenticated", "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Add(-time.Minute).Unix(), "amr": amr("oauth")}
 	}
 	sign := func(method jwt.SigningMethod, key any, kid string, c jwt.MapClaims) string {
 		token := jwt.NewWithClaims(method, c)
@@ -105,6 +113,9 @@ func TestJWTClaimsSignaturesAndOwnerIsolation(t *testing.T) {
 		{"OAuth token cannot use owner API", func(c jwt.MapClaims) { c["client_id"] = domain.NewID() }, jwt.SigningMethodRS256, rsaKey, "rsa", 403},
 		{"service-role is not a user", func(c jwt.MapClaims) { c["role"] = "service_role" }, jwt.SigningMethodRS256, rsaKey, "rsa", 403},
 		{"anonymous user is not owner login", func(c jwt.MapClaims) { c["is_anonymous"] = true }, jwt.SigningMethodRS256, rsaKey, "rsa", 403},
+		{"password is not Google", func(c jwt.MapClaims) { c["amr"] = amr("password") }, jwt.SigningMethodRS256, rsaKey, "rsa", 403},
+		{"unknown sign-in method", func(c jwt.MapClaims) { delete(c, "amr") }, jwt.SigningMethodRS256, rsaKey, "rsa", 403},
+		{"Google with a second factor", func(c jwt.MapClaims) { c["amr"] = amr("totp", "oauth") }, jwt.SigningMethodRS256, rsaKey, "rsa", 204},
 		{"not-yet-valid", func(c jwt.MapClaims) { c["nbf"] = time.Now().Add(time.Hour).Unix() }, jwt.SigningMethodRS256, rsaKey, "rsa", 401},
 		{"future-issued", func(c jwt.MapClaims) { c["iat"] = time.Now().Add(time.Hour).Unix() }, jwt.SigningMethodRS256, rsaKey, "rsa", 401},
 		{"unknown-key", func(jwt.MapClaims) {}, jwt.SigningMethodRS256, rsaKey, "missing", 401},

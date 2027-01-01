@@ -32,6 +32,14 @@ export function loadBrowserAuth() {
   })().catch(error => { initialization = undefined; throw error; });
 }
 
+/** Ends every other session of the owner, Claude's connection included (ADR 0018). */
+export async function signOutOthers(client: GoTrueClient) {
+  const { data: { session } } = await client.getSession();
+  // client.signOut reports success when Supabase refuses, such as after another device ended this session.
+  const result = session && await client.admin.signOut(session.access_token, 'others');
+  if (!result || result.error) throw new Error('Other devices could not be signed out. Try again. If it keeps failing, sign out here and sign in again first.');
+}
+
 // The opener keeps its financial edits and PKCE verifier while Google uses a popup.
 export async function signInWithGoogle(client: GoTrueClient) {
   const popup = window.open('about:blank', 'folio-google-sign-in', 'popup,width=500,height=700');

@@ -19,10 +19,11 @@ import { importStatusKey } from './sheet/claude';
 import { ClaudeKey, ImportDocuments } from './sheet/ImportDocuments';
 import { AskClaude, emptyChat, type Chat, type OnChat } from './sheet/ProposalReplies';
 import { ManageSections } from './sheet/ManageSections';
+import { SignOutOthers } from './sheet/SignOutOthers';
 import { YearView } from './year/YearView';
 import { currentMonth, findItem, type Item, type Job, type Perform, type Section, type Sheet, type Toast } from './sheet/shared';
 
-export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiClient; signedIn: boolean; onDirty(value: boolean): void; onLogout(): void }) {
+export function MonthlySheet({ api, signedIn, onDirty, onSignOutOthers, onLogout }: { api: ApiClient; signedIn: boolean; onDirty(value: boolean): void; onSignOutOthers?(): Promise<void>; onLogout(): void }) {
   const [redoToken, setRedoToken] = useState<string>();
   const [month, setMonth] = useState(currentMonth);
   // The year view replaces the month's sheet. The month stays loaded behind it.
@@ -57,6 +58,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
   const [addSection, setAddSection] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [managing, setManaging] = useState(false);
+  const [endingOthers, setEndingOthers] = useState(false);
   const [categoryDialog, setCategoryDialog] = useState<'manage' | 'summary'>();
   // The import is offered only when the server can keep a Claude API key.
   const importStatus = useQuery({ queryKey: importStatusKey, enabled: signedIn, queryFn: () => api.get<'ImportStatus'>('/import') }).data;
@@ -263,7 +265,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
         {failed ? <button type="button" className="save-status is-failed" onClick={() => document.querySelector('.row-notice.is-error')?.scrollIntoView?.({ block: 'center' })}><Alert />{status}</button> : <span className={`save-status${status === 'All changes saved' ? ' is-saved' : ' is-pending'}${status === 'All changes saved' && !hasEntries || !sheet && loading ? ' is-idle' : ''}`} role="status">{status === 'All changes saved' && <Check />}{status}</span>}
         {importStatus?.available && <button type="button" className="import-button" disabled={!sheet || !available || yearView != null} onClick={() => setImportDialog('import')}><Upload /><span>Import</span></button>}
         {(['undo', 'redo'] as const).map(action => <button type="button" key={action} className="icon-button" aria-label={action === 'undo' ? 'Undo' : 'Redo'} title={action === 'undo' ? 'Undo' : 'Redo'} disabled={blocked || !available || yearView != null || !sheet?.undo_token || (action === 'redo' ? redoToken !== sheet.undo_token : redoToken === sheet.undo_token)} onClick={() => void history(action)}>{action === 'undo' ? <Undo /> : <Redo />}</button>)}
-        <AppMenu signOutDisabled={blocked || loading} sectionsDisabled={!sheet || Boolean(leaving)} monthName={monthNames[Number((leaving?.month ?? month).slice(5)) - 1]} onSections={() => setManaging(true)} onCategories={() => setCategoryDialog('manage')} onByCategory={() => setCategoryDialog('summary')} onClaudeKey={importStatus?.available && sheet ? () => setImportDialog('key') : undefined} onLogout={() => { setChats({}); onLogout(); }} onExport={async () => {
+        <AppMenu signOutDisabled={blocked || loading} sectionsDisabled={!sheet || Boolean(leaving)} monthName={monthNames[Number((leaving?.month ?? month).slice(5)) - 1]} onSections={() => setManaging(true)} onCategories={() => setCategoryDialog('manage')} onByCategory={() => setCategoryDialog('summary')} onClaudeKey={importStatus?.available && sheet ? () => setImportDialog('key') : undefined} onSignOutOthers={onSignOutOthers && (() => setEndingOthers(true))} onLogout={() => { setChats({}); onLogout(); }} onExport={async () => {
           try {
             const result = await api.get<'Export'>('/exports');
             const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
@@ -338,6 +340,7 @@ export function MonthlySheet({ api, signedIn, onDirty, onLogout }: { api: ApiCli
         </>}
       </div></main>
     </div>
+    {onSignOutOthers && <Presence open={endingOthers}><SignOutOthers signOutOthers={onSignOutOthers} onDone={() => { setEndingOthers(false); setToast({ text: 'Signed out everywhere else. Claude is disconnected.' }); }} onClose={() => setEndingOthers(false)} /></Presence>}
     <div className="bottom-stack" hidden={!toastPresence.mounted}>
       {toastPresence.mounted && shownToast && <div className={`toast${toastPresence.closing ? ' is-closing' : ''}`} role="status" inert={toastPresence.closing}><span className="toast-text">{shownToast.text}</span>
         {shownToast.undo && <button type="button" className="toast-action" disabled={blocked || !available} onClick={() => void history('undo')}>{shownToast.undo}</button>}
