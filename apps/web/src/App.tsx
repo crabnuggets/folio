@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { Session, GoTrueClient } from '@supabase/auth-js';
 import { ApiClient, errorMessage, isUncertain } from './lib/api';
 import { tokenExpiry } from './lib/session';
-import { authStorage, authStorageKey, installed, loadBrowserAuth, signInWithGoogle, type BrowserAuth } from './lib/googleAuth';
+import { authStorage, authStorageKey, installed, loadBrowserAuth, signInWithGoogle, signOutOthers, type BrowserAuth } from './lib/googleAuth';
 import { Brand } from './components/Brand';
 import { SignInFrame } from './components/SignInFrame';
 import { SignIn } from './SignIn';
@@ -156,6 +156,6 @@ function SignedInApp() {
     {started && <div hidden={!signedIn}>{window.location.pathname === '/oauth/consent' && client
       // Mount consent only once signed in: it loads the request with this tab's session.
       ? signedIn && <OAuthConsent client={client} clientID={config?.mcp_client_id} onLogout={logout} />
-      : <MonthlySheet api={api} signedIn={signedIn} onDirty={value => { hasEdits.current = value; }} onLogout={logout} />}</div>}
+      : <MonthlySheet api={api} signedIn={signedIn} onDirty={value => { hasEdits.current = value; }} onSignOutOthers={client ? () => signOutOthers(client) : undefined} onLogout={logout} />}</div>}
   </>;
 }

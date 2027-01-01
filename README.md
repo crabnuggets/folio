@@ -44,7 +44,7 @@ docker run --rm --name folio -p 8080:8080 \
   folio:local
 ```
 
-This serves the built client and authenticated API from one origin. The browser's production Supabase session/PKCE login and token refresh remain P3 work; production API requests require a valid Supabase JWT bearer token. Local `AUTH_MODE=dev` token mode is for development only and is refused in production.
+This serves the built client and authenticated API from one origin. The browser signs in with Google through Supabase ([ADR 0018](docs/adr/0018-google-is-the-only-way-in.md)), and production API requests require the JWT bearer token from that sign-in. Local `AUTH_MODE=dev` token mode is for development only and is refused in production.
 
 React's P2 implementation does not mean the hosted application is deployed. No hosting resources or paid services have been provisioned.
 

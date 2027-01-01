@@ -48,7 +48,11 @@ func TestMCPAuthenticatedStreamableToolsAndUIAcceptance(t *testing.T) {
 	const origin = "https://folio.example"
 	clientID := domain.NewID()
 	sign := func(audience, subject, client, scope string, expiry time.Time) string {
-		token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"iss": issuer.URL, "aud": audience, "sub": subject, "exp": expiry.Unix(), "iat": time.Now().Add(-time.Minute).Unix(), "client_id": client, "scope": scope, "role": "authenticated"})
+		method := "oauth"
+		if client != "" {
+			method = "oauth_provider/authorization_code"
+		}
+		token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"iss": issuer.URL, "aud": audience, "sub": subject, "exp": expiry.Unix(), "iat": time.Now().Add(-time.Minute).Unix(), "client_id": client, "scope": scope, "role": "authenticated", "amr": []any{map[string]any{"method": method, "timestamp": time.Now().Unix()}}})
 		token.Header["kid"] = "one"
 		value, err := token.SignedString(key)
 		if err != nil {

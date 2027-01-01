@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +38,11 @@ type accessClaims struct {
 	Scope       string `json:"scope"`
 	Role        string `json:"role"`
 	IsAnonymous bool   `json:"is_anonymous"`
+	// How the session signed in. Supabase keeps it when it refreshes the session.
+	AMR []signInMethod `json:"amr"`
+}
+type signInMethod struct {
+	Method string `json:"method"`
 }
 type verifier struct {
 	config               Config
@@ -50,8 +56,10 @@ type verifier struct {
 // middleware without fetching keys. Development tokens require development or test
 // mode and at least 32 bytes. JWT mode checks RS256/ES256 signatures, issuer, audience,
 // expiration, and time claims with ten seconds of leeway using issuer-pinned JWKS.
+// Without an OAuthClientID, only sessions that signed in with OAuth (Google) pass.
 // Invalid configuration returns an error. The middleware answers invalid tokens
-// and key-fetch failures with 401, and valid tokens for another subject with 403.
+// and key-fetch failures with 401, and valid tokens for another subject or from
+// another sign-in method with 403.
 func New(config Config) (func(http.Handler) http.Handler, error) {
 	if !domain.ValidID(config.OwnerID) {
 		return nil, errors.New("OWNER_ID must be a UUID")
@@ -124,6 +132,10 @@ func New(config Config) (func(http.Handler) http.Handler, error) {
 				}
 				if config.OAuthClientID == "" && claims.ClientID != "" {
 					writeError(w, 403, "FORBIDDEN", "OAuth clients can only use the MCP draft tools")
+					return
+				}
+				if config.OAuthClientID == "" && !slices.Contains(claims.AMR, signInMethod{"oauth"}) {
+					writeError(w, 403, "FORBIDDEN", "Folio only accepts Google sign-in")
 					return
 				}
 				if config.OAuthClientID != "" && claims.ClientID != config.OAuthClientID {
